@@ -8,7 +8,7 @@ import { join } from 'path';
 const tempDir = mkdtempSync(join(tmpdir(), 'nougate-db-'));
 process.env.NOUGATE_DB_PATH = join(tempDir, 'test.db');
 
-const { initDb, closeDb } = await import('@/core/db');
+const { initDb, closeDb, getDb, t } = await import('@/core/db');
 const { loadProxyConfig, updateProxyConfig, getProxyConfig } = await import('@/config/manager');
 const { tokenMetricsLogger } = await import('@/core/metrics/logger');
 const { getUsageSummary, getModelStats, getApiKeyStats, getCompressionBreakdown, exportLogsCsv } =
@@ -31,6 +31,12 @@ beforeAll(async () => {
     metrics: { ...getProxyConfig().metrics!, defaultInputPricePer1M: 0, defaultOutputPricePer1M: 0 },
   });
   await initDb();
+  // What another test file left in the logger goes before the counts below are taken. The logger is one object for
+  // every file in a run, the handlers' own tests log through it, and the order files run in is not fixed: on CI
+  // served-headers.test.ts ran before this file once, its two rows were counted here, and three tests failed over a
+  // change that touched neither. Written into this file's own database, then removed from it.
+  await tokenMetricsLogger.flush();
+  await getDb().delete(t.tokenUsageLogs);
 });
 
 afterAll(async () => {
