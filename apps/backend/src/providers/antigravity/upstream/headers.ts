@@ -20,7 +20,12 @@ export const OAUTH_CONFIG = {
 // Google answers a client older than its supported floor with "This version of Antigravity is
 // no longer supported" as the model's reply, with a 200. This follows the stable IDE release
 // (antigravity-ide-auto-updater), not the 2.0.x hub app: the hub's version is refused too.
-const ANTIGRAVITY_VERSION = "2.6.0";
+//
+// Kept at the current release before Google moves the floor, which it does with no notice (2.0.1
+// was cut off between two requests). The rest of what the headers claim was read from the 2.8.0
+// build itself, and had not moved since 2.6.0: VS Code 1.107.0, Electron 39.2.3, Chrome
+// 142.0.7444.175. A release that moves one of those moves the line that states it here.
+const ANTIGRAVITY_VERSION = "2.8.0";
 
 const PLATFORMS = ["darwin/x64", "darwin/arm64"] as const;
 
