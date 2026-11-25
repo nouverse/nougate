@@ -215,6 +215,30 @@ describe('the hosts a model is listed on', () => {
   });
 });
 
+describe('a model only another account has', () => {
+  // Gemini 4 Neon, Argon and Carbon are named in agy's own model table, and no account here listed
+  // them on 2026-11-25. Their real ids are not known; this one stands for whichever an account with
+  // access is listed, nameless, as Hydrogen was.
+  const NEON = 'gemini-4-neon-sonar';
+  const withNeon = {
+    ...ANTIGRAVITY_DAILY_REPLY,
+    models: { ...ANTIGRAVITY_DAILY_REPLY.models, [NEON]: ANTIGRAVITY_DAILY_REPLY.models['gemini-4-hydrogen-sonar'] },
+  };
+
+  test('is offered, and a request for it goes to that account, not to one without it', async () => {
+    const mine = account('mine@test.invalid', 'token-mine', Object.keys(ANTIGRAVITY_DAILY_REPLY.models));
+    const theirs = account('theirs@test.invalid', 'token-theirs', Object.keys(withNeon.models));
+    hold(mine, theirs);
+    google({ 'token-mine': () => Response.json(ANTIGRAVITY_DAILY_REPLY), 'token-theirs': () => Response.json(withNeon) });
+    await antigravityModelList.refresh();
+
+    expect(ids()).toContain(NEON);
+    expect(antigravityModelRegistry.getSpec(NEON)?.displayName).toBe('Gemini 4 Neon Sonar');
+    expect((await manager.getBestAccount('sandbox', NEON))?.email).toBe('theirs@test.invalid');
+    expect(await manager.getBestAccount('sandbox', NEON, undefined, ['theirs@test.invalid'])).toBeNull();
+  });
+});
+
 describe('an account added', () => {
   // Adding one exchanges a code with Google and saves the pool, which a test must not do, so the two
   // paths — the provider's and the dashboard's OAuth callback — are read rather than run.
