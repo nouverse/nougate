@@ -26,6 +26,11 @@ export interface AntigravityModelFacts {
    * is in its id; Gemini 2.5 Pro and Claude 4.6 take a budget.
    */
   thinksByLevel?: boolean;
+  /**
+   * The hosts whose list has it (`ANTIGRAVITY_HOSTS`): a request for it goes to one of them, since a
+   * host that does not list a model answers it with a 404 or a 429 that reads as spent quota.
+   */
+  hosts?: string[];
 }
 
 export type AntigravityModelSpec = IModelSpec & AntigravityModelFacts;
@@ -49,7 +54,7 @@ export interface RequestShape {
  * The facts of a model Google did not list — an operator's override, or an id passed through by
  * `bypassModelValidation` — read off its id, the one thing known about it.
  */
-function inferredFacts(spec: IModelSpec): Required<AntigravityModelFacts> {
+function inferredFacts(spec: IModelSpec): Required<Pick<AntigravityModelFacts, 'maker' | 'thinksByLevel'>> {
   const id = (spec.upstreamModelId ?? spec.modelId).toLowerCase();
   const maker = id.includes('claude') ? 'anthropic' : /\bgpt\b|gpt-oss/.test(id) ? 'openai' : 'google';
   const generation = Number(/gemini-(\d+)/.exec(id)?.[1] ?? 0);

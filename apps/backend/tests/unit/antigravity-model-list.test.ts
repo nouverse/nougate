@@ -1,11 +1,11 @@
 /**
- * An Antigravity account is offered only the models its own list from Google has.
+ * While some Antigravity account's own list from Google has a model, only those accounts are offered it.
  *
  * Google moves accounts to a new model generation one by one, and an account asked for a model it
  * does not list answers "no longer available" as a 200 reply: one not yet on Claude 5.5 answers 5.5
  * so, one already moved answers 4.6 so, and the client takes it as the model's answer. The list is
  * what fetchAvailableModels returned for the account. An account with no list yet stays eligible,
- * and a model no account lists fails with an error that names it.
+ * and a model no account lists is asked of Google all the same: Nougate refuses no model by its lists.
  *
  * The accounts are fakes held in the manager's memory, with tokens that need no refresh, and `fetch`
  * is stubbed: nothing reaches Google and nothing is written.
@@ -184,19 +184,27 @@ describe('selection offers an account only the models its list has', () => {
 });
 
 describe('a model no account lists', () => {
-  test('fails with an error that names it, and no account is asked', async () => {
+  test('is offered on every account', async () => {
+    // Gemini 2.5 Pro on 2026-11-25: listed by the production host only, so on no account's own list
+    // (that is the first host's), and served.
+    hold(account('not-moved-a@test.invalid', NOT_MOVED), account('not-moved-b@test.invalid', NOT_MOVED));
+
+    expect(await offeredFor('claude-sonnet-5-5-high')).toEqual(['not-moved-a@test.invalid', 'not-moved-b@test.invalid']);
+  });
+
+  test('is asked of Google: Nougate answers no 404 of its own for it', async () => {
     hold(account('not-moved-a@test.invalid', NOT_MOVED), account('not-moved-b@test.invalid', NOT_MOVED));
     globalThis.fetch = (async () => {
       throw new Error('no request may reach the upstream');
     }) as unknown as typeof fetch;
 
-    const result = await new AntigravityExecutor().execute({
+    // Built only once an account has been picked. Throwing stops that attempt before any request or
+    // save, so the test reaches neither Google nor the accounts file.
+    const picked = new AntigravityExecutor().execute({
       model: 'antigravity:claude-sonnet-5-5-high',
       modelSpec: antigravityModelRegistry.getSpec('claude-sonnet-5-5-high')!,
       sessionId: 'model-list-session',
       clientId: 'model-list-client',
-      // Built only once an account has been picked. Throwing stops that attempt before any request
-      // or save, so a regression fails this test rather than reaching Google or the accounts file.
       buildGoogleBody: () => {
         throw new Error('an account was picked for a model no account lists');
       },
@@ -205,30 +213,25 @@ describe('a model no account lists', () => {
       },
     });
 
-    expect(result.response.status).toBe(404);
-    expect(result.accountId).toBe('');
-    const body = (await result.response.json()) as { error: { code: string; message: string } };
-    expect(body.error.code).toBe('model_not_found');
-    expect(body.error.message).toContain('antigravity:claude-sonnet-5-5-high');
+    await expect(picked).rejects.toThrow('an account was picked for a model no account lists');
   });
 
-  test('the answer is the 404 that names the model, where an empty pool otherwise gets the quota one', () => {
+  test("the 404 that names the model is Google's: every account asked said it has no such model", () => {
     const input = {
       model: 'antigravity:claude-sonnet-4-6',
-      attemptCount: 0,
       attemptLogs: [],
-      unsupportedCount: 0,
       systemicErrorCount: 0,
-      lastStatus: 0,
+      lastStatus: 404,
       resetTime: '3h 10m',
     };
 
-    const listedNowhere = summarizeExhaustion({ ...input, listedNowhere: true });
-    expect(listedNowhere.status).toBe(404);
-    expect(JSON.stringify(listedNowhere.body)).toContain('model_not_found');
-    expect(JSON.stringify(listedNowhere.body)).toContain('antigravity:claude-sonnet-4-6');
+    const noneHasIt = summarizeExhaustion({ ...input, attemptCount: 2, unsupportedCount: 2 });
+    expect(noneHasIt.status).toBe(404);
+    expect(JSON.stringify(noneHasIt.body)).toContain('model_not_found');
+    expect(JSON.stringify(noneHasIt.body)).toContain('antigravity:claude-sonnet-4-6');
 
-    expect(summarizeExhaustion({ ...input, listedNowhere: false }).status).toBe(429);
+    // No account answered at all: the quota answer, as an empty pool gets.
+    expect(summarizeExhaustion({ ...input, attemptCount: 0, unsupportedCount: 0, lastStatus: 0 }).status).toBe(429);
   });
 
   test('is one every account has a list for, and none of the lists has', () => {
@@ -285,11 +288,18 @@ describe('the list kept for each account', () => {
 
   test('a fetch records it on the account', async () => {
     const fetched = account('fetched@test.invalid');
-    globalThis.fetch = (async () => Response.json(reply)) as unknown as typeof fetch;
+    const asked: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      asked.push(String(input));
+      return Response.json(reply);
+    }) as unknown as typeof fetch;
 
     await fetchQuota(fetched);
 
     expect(fetched.availableModels).toEqual(listed);
+    // The host Antigravity's own clients ask, and the first a request goes to: on 2026-11-25 the only
+    // kind that listed Gemini 4 Hydrogen, which the production host did not.
+    expect(asked).toEqual(['https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels']);
   });
 
   test('a fetch that fails, or a reply that cannot be read, changes no list', async () => {

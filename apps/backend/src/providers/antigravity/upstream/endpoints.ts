@@ -29,3 +29,18 @@ export const ANTIGRAVITY_ENDPOINTS: AntigravityEndpoints = {
     'https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse',
   ],
 };
+
+/**
+ * Each host the sandbox pool sends to, once, in its order. The hosts do not serve the same models:
+ * on 2026-11-25 Gemini 4 Hydrogen was listed and answered on the two daily hosts only (the production
+ * host answered it with a 429), and Gemini 2.5 Pro on the production host only (daily: 404). So each
+ * is asked what it serves (`api/models.ts`), and a request goes to a host that listed its model.
+ */
+export const ANTIGRAVITY_HOSTS: readonly string[] = [
+  ...new Set(ANTIGRAVITY_ENDPOINTS.sandbox.map((url) => new URL(url).origin)),
+];
+
+/** The host of an endpoint, as `ANTIGRAVITY_HOSTS` names it. */
+export function hostOf(url: string): string {
+  return new URL(url).origin;
+}

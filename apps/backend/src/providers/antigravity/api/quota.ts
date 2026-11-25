@@ -2,12 +2,14 @@ import { getClientHeaders, generateFingerprint } from "@/providers/antigravity/u
 import { getAccounts, saveAccounts } from "@/providers/antigravity/auth/manager";
 import { refreshAccessToken } from "@/providers/antigravity/auth/oauth";
 import { type AntigravityAccount } from "@/providers/antigravity/auth/types";
+import { ANTIGRAVITY_HOSTS } from "@/providers/antigravity/upstream/endpoints";
 
 /**
- * One account's `fetchAvailableModels` reply. A 401 renews the token once and asks again. Throws on a
- * reply that is not 2xx, with its status, and on a renewal that fails.
+ * One account's `fetchAvailableModels` reply from one host (`ANTIGRAVITY_HOSTS`). A 401 renews the
+ * token once and asks again. Throws on a reply that is not 2xx, with its status, and on a renewal
+ * that fails.
  */
-export async function requestAvailableModels(account: AntigravityAccount, retry = true): Promise<any> {
+export async function requestAvailableModels(account: AntigravityAccount, host: string, retry = true): Promise<any> {
   if (!account.projectId || !account.accessToken) {
     throw new Error("the account has no project yet");
   }
@@ -16,7 +18,7 @@ export async function requestAvailableModels(account: AntigravityAccount, retry 
     account.fingerprint = generateFingerprint(account.email);
   }
 
-  const res = await fetch("https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels", {
+  const res = await fetch(`${host}/v1internal:fetchAvailableModels`, {
     method: "POST",
     headers: {
       ...getClientHeaders(account.accessToken, account.fingerprint),
@@ -33,7 +35,7 @@ export async function requestAvailableModels(account: AntigravityAccount, retry 
     account.accessToken = tokens.access_token;
     account.expiresAt = Date.now() + (tokens.expires_in * 1000);
     await saveAccounts(getAccounts());
-    return requestAvailableModels(account, false);
+    return requestAvailableModels(account, host, false);
   }
 
   if (!res.ok) {
@@ -47,7 +49,9 @@ export async function fetchQuota(account: AntigravityAccount, retry = true): Pro
   if (!account.projectId || !account.accessToken) return null;
 
   try {
-    const data = await requestAvailableModels(account, retry);
+    // The account's own list and quota are the first host's: the one Antigravity's own clients ask,
+    // whose list is what they offer, and the first a request goes to.
+    const data = await requestAvailableModels(account, ANTIGRAVITY_HOSTS[0]!, retry);
     const availableModels = parseAvailableModelIds(data);
     if (availableModels) {
       account.availableModels = availableModels;

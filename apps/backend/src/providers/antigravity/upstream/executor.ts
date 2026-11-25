@@ -9,7 +9,6 @@ import {
   getEarliestReset,
   getFamilyName,
   getBestAccount,
-  isModelListedNowhere,
   cooldownScope,
   markCooldown,
   updateAccountUsage,
@@ -17,11 +16,12 @@ import {
 import type { AntigravityAccount } from "@/providers/antigravity/auth/types";
 import {
   ANTIGRAVITY_ENDPOINTS,
+  hostOf,
   type AntigravityEndpoints,
 } from "@/providers/antigravity/upstream/endpoints";
 import { parseGoogleError } from "@/providers/antigravity/upstream/errors";
 import { getGeminiCliHeaders, getClientHeaders } from "@/providers/antigravity/upstream/headers";
-import { shapeOf } from "@/providers/antigravity/config/shape";
+import { shapeOf, type AntigravityModelSpec } from "@/providers/antigravity/config/shape";
 import { parseRetryDelay } from "@/providers/antigravity/utils/retry";
 
 /**
@@ -82,8 +82,6 @@ export interface ExhaustionInput {
   attemptLogs: Array<{ email: string; status: number; reason: string }>;
   /** Accounts that answered "this model does not exist here". */
   unsupportedCount: number;
-  /** No account's own model list from Google has the model, so selection offered none. */
-  listedNowhere: boolean;
   /** 5xx replies counted across accounts. */
   systemicErrorCount: number;
   lastStatus: number;
@@ -102,13 +100,10 @@ export interface ExhaustionInput {
 export function summarizeExhaustion(input: ExhaustionInput): { status: number; body: unknown } {
   const { attemptLogs } = input;
 
-  // Nobody has the model: no account lists it, or every account asked said so.
-  // Rotating further would not help, and a quota message sends the operator
-  // hunting for a limit that is not the problem.
-  if (
-    input.listedNowhere ||
-    (input.unsupportedCount > 0 && input.unsupportedCount >= input.attemptCount)
-  ) {
+  // Nobody has the model: every account asked said so. Rotating further would
+  // not help, and a quota message sends the operator hunting for a limit that
+  // is not the problem.
+  if (input.unsupportedCount > 0 && input.unsupportedCount >= input.attemptCount) {
     return {
       status: 404,
       body: {
@@ -163,23 +158,34 @@ function createJsonResponse(body: unknown, status: number, attempts: number): Re
 }
 
 /**
- * Pick the correct upstream endpoint for the current pool and attempt.
+ * The pool's endpoints on a host that listed the model, in the pool's order; all of them when no
+ * host is known to (a model no list has, or a list kept from before hosts were asked).
  */
-function selectGoogleUrl(
+function endpointsListing(urls: string[], hosts: string[] | undefined): string[] {
+  const listing = hosts?.length ? urls.filter((url) => hosts.includes(hostOf(url))) : [];
+  return listing.length > 0 ? listing : urls;
+}
+
+/**
+ * Pick the correct upstream endpoint for the current pool and attempt, among those whose host
+ * listed the model: a host that does not list it answers a 404, or a 429 that would be read as
+ * this account's quota spent (Gemini 4 Hydrogen on the production host, 2026-11-25).
+ */
+export function selectGoogleUrl(
   endpoints: AntigravityEndpoints,
   useCliPool: boolean,
   attempts: number,
   isClaudeModel: boolean,
+  hosts?: string[],
 ): string {
   if (useCliPool) {
-    const index = isClaudeModel
-      ? endpoints.cli.length - 1
-      : Math.min(attempts - 1, endpoints.cli.length - 1);
-    return endpoints.cli[index];
+    const cli = endpointsListing(endpoints.cli, hosts);
+    const index = isClaudeModel ? cli.length - 1 : Math.min(attempts - 1, cli.length - 1);
+    return cli[index]!;
   }
 
-  const index = Math.min(attempts - 1, endpoints.sandbox.length - 1);
-  return endpoints.sandbox[index];
+  const sandbox = endpointsListing(endpoints.sandbox, hosts);
+  return sandbox[Math.min(attempts - 1, sandbox.length - 1)]!;
 }
 
 // parseQuotaResetSeconds removed in favor of utils/retry's parseRetryDelay
@@ -331,7 +337,13 @@ export class AntigravityExecutor {
           continue;
         }
 
-      const googleUrl = selectGoogleUrl(endpoints, useCliPool, attempts, isClaudeModel);
+      const googleUrl = selectGoogleUrl(
+        endpoints,
+        useCliPool,
+        attempts,
+        isClaudeModel,
+        (options.modelSpec as AntigravityModelSpec).hosts,
+      );
       if (lastStatus === 503) {
         console.log(
           `[Capacity] Retrying account ${account.email} on next endpoint ${googleUrl.split("/")[2]}...`,
@@ -612,17 +624,11 @@ export class AntigravityExecutor {
       }
     }
 
-    const listedNowhere = isModelListedNowhere(modelId);
-    if (listedNowhere) {
-      console.log(`[Model] No account's model list from Google has ${modelId}.`);
-    }
-
     const exhaustion = summarizeExhaustion({
       model: options.model,
       attemptCount: attemptLogs.length,
       attemptLogs,
       unsupportedCount,
-      listedNowhere,
       systemicErrorCount,
       lastStatus,
       resetTime: getEarliestReset(useCliPool ? "cli" : "sandbox"),

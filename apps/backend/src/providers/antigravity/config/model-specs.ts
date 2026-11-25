@@ -1,18 +1,21 @@
 /**
  * The models Antigravity offers: the ones Google's `fetchAvailableModels` lists for the accounts.
  *
- * No id is written down here. `api/models.ts` asks every account and keeps the union; the last good
- * answer is kept on disk (`core/live-models.ts`). Each account is still offered only the models its
- * own list has (`isModelUnlistedFor` in `auth/manager.ts`), since Google moves accounts to a new
- * generation one by one.
+ * No id is written down here. `api/models.ts` asks every account on every host and keeps the union,
+ * with the hosts that listed each model; the last good answer is kept on disk (`core/live-models.ts`).
+ * A request goes to an account whose own list has the model when one has it (`isModelUnlistedFor` in
+ * `auth/manager.ts`), since Google moves accounts to a new generation one by one, and to a host that
+ * listed it.
  *
  * ## What is offered, from the reply's own fields
  *
- * A model the reply marks internal (`isInternal`, `API_PROVIDER_INTERNAL`: Antigravity's own chat
- * helpers) is not offered, nor one it gives no display name (its tab-completion models), unless the
- * reply names it in `tieredModelIds`: that is a model served at levels, below. Ids the reply gives the
- * same display name are one model offered once: on 2026-11-09 `gemini-2.5-flash`, `-lite` and
- * `-thinking` were each named "Gemini 3.5 Flash Lite" beside `gemini-3.5-flash-lite` itself.
+ * Every model the reply lists is offered, but one it marks internal (`isInternal`,
+ * `API_PROVIDER_INTERNAL`: Antigravity's own chat helpers). One it gives no display name is named from
+ * its id: on 2026-11-25 Gemini 4 Hydrogen was listed only so, as `gemini-4-hydrogen-sonar`, and was
+ * left out until then. A nameless one the reply names in `tieredModelIds` is a model served at levels,
+ * below. Ids the reply gives the same display name are one model offered once: on 2026-11-09
+ * `gemini-2.5-flash`, `-lite` and `-thinking` were each named "Gemini 3.5 Flash Lite" beside
+ * `gemini-3.5-flash-lite` itself.
  *
  * A notice the reply attaches (`tagDescription`) is text for a person and is not read: on 2026-11-09
  * one said GPT-OSS would be removed on the 18th, and another, on the account moved to Claude 5.5,
@@ -72,6 +75,8 @@ export interface AntigravityListedModel {
   window?: number;
   /** Served at levels: `<family>-low|medium|high`. */
   tiered: boolean;
+  /** The hosts that listed it (`ANTIGRAVITY_HOSTS`); absent in a list kept from before hosts were asked. */
+  hosts?: string[];
 }
 
 /** `MODEL_PROVIDER_ANTHROPIC` → `anthropic`; failing that, the maker named in `apiProvider`. */
@@ -83,10 +88,10 @@ function makerOf(entry: any): string | undefined {
   return /ANTHROPIC|GOOGLE|OPENAI/.exec(api)?.[0]?.toLowerCase();
 }
 
-/** A name for a tiered family the reply names nothing: `gemini-3.8-flash` → `Gemini 3.8 Flash`. */
-function familyName(family: string): string {
+/** A name for a model the reply names nothing: `gemini-3.8-flash` → `Gemini 3.8 Flash`. */
+function nameFromId(family: string): string {
   return family
-    .split('-')
+    .split(/[-_]/)
     .map((word) => (word ? word[0]!.toUpperCase() + word.slice(1) : word))
     .join(' ');
 }
@@ -109,7 +114,6 @@ export function parseListedModels(reply: any): AntigravityListedModel[] {
     if (entry.isInternal === true || entry.apiProvider === 'API_PROVIDER_INTERNAL') continue;
     const name = typeof entry.displayName === 'string' ? entry.displayName.trim() : '';
     const tiered = !name && tieredIds.has(id);
-    if (!name && !tiered) continue;
     const mimeTypes = Object.keys(entry.supportedMimeTypes ?? {});
     const level = typeof entry.thinkingLevel === 'number' ? entry.thinkingLevel : undefined;
     const maxOutputTokens = statedTokens(entry.maxOutputTokens);
@@ -117,7 +121,7 @@ export function parseListedModels(reply: any): AntigravityListedModel[] {
     const maker = makerOf(entry);
     listed.push({
       id,
-      name: name || familyName(id.replace(/-tiered$/, '')),
+      name: name || nameFromId(id.replace(/-tiered$/, '')),
       ...(maker ? { maker } : {}),
       images: entry.supportsImages === true || mimeTypes.some((type) => type.startsWith('image/')),
       audio: mimeTypes.some((type) => type.startsWith('audio/')),
@@ -156,6 +160,7 @@ function specsOf(model: AntigravityListedModel): AntigravityModelSpec[] {
     inputModalities,
     ...(model.maker ? { maker: model.maker } : {}),
     thinksByLevel: model.thinkingLevel !== undefined,
+    ...(model.hosts?.length ? { hosts: model.hosts } : {}),
   };
   if (!model.tiered) return [{ ...base, modelId: model.id }];
 

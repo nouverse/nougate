@@ -2,9 +2,9 @@
  * Antigravity's models are the ones Google's `fetchAvailableModels` lists, and each request is shaped
  * by what that list says about the model, not by its name.
  *
- * No id is written down. What is offered is read from the reply's own fields: internal models and
- * those it names nothing are not, ids it gives one display name are one model, a model listed as
- * `<family>-tiered` is offered at Google's level ids. Each spec carries the reply's facts (maker,
+ * No id is written down. What is offered is read from the reply's own fields: every model it lists
+ * but its internal ones, one it names nothing named from its id, ids it gives one display name as one
+ * model, a model listed as `<family>-tiered` at Google's level ids. Each spec carries the reply's facts (maker,
  * thinking by level, file types, limits), and the mappers shape the Google request by them, so a
  * `gemini-4-*` or a Claude named some new way is shaped right without a code change.
  *
@@ -21,7 +21,7 @@ import { shapeOf, type AntigravityModelSpec } from '@/providers/antigravity/conf
 import { mapOpenAIToGoogle } from '@/providers/antigravity/mappers/openai-in';
 import { mapAnthropicToGoogle } from '@/providers/antigravity/mappers/anthropic-in';
 import { getClientHeaders, generateFingerprint } from '@/providers/antigravity/upstream/headers';
-import { ANTIGRAVITY_MOVED_REPLY, clearSeeds, seedAntigravity } from './fixtures/upstream-models';
+import { ANTIGRAVITY_DAILY_REPLY, ANTIGRAVITY_MOVED_REPLY, clearSeeds, seedAntigravity } from './fixtures/upstream-models';
 
 beforeAll(async () => {
   // The mappers read the proxy config (system prompt, compression).
@@ -49,6 +49,8 @@ const OFFERED = [
   'gemini-3.8-flash-low',
   'gemini-3.8-flash-medium',
   'gpt-oss-120b-medium',
+  'tab_flash_lite_preview',
+  'tab_jump_flash_lite_preview',
 ];
 
 describe('what Antigravity offers, from the reply', () => {
@@ -56,11 +58,16 @@ describe('what Antigravity offers, from the reply', () => {
     expect(antigravityModelRegistry.listModelIds()).toEqual(OFFERED);
   });
 
-  test("not the reply's internal models, nor those it names nothing", () => {
+  test("not the reply's internal models", () => {
     const ids = parseListedModels(ANTIGRAVITY_MOVED_REPLY).map((model) => model.id);
-    for (const left of ['chat_20706', 'chat_23310', 'tab_flash_lite_preview', 'tab_jump_flash_lite_preview']) {
+    for (const left of ['chat_20706', 'chat_23310']) {
       expect(ids).not.toContain(left);
     }
+  });
+
+  test('a model the reply names nothing, named from its id', () => {
+    const listed = parseListedModels(ANTIGRAVITY_MOVED_REPLY);
+    expect(listed.find((model) => model.id === 'tab_flash_lite_preview')?.name).toBe('Tab Flash Lite Preview');
   });
 
   test('not a model the reply marks internal, even one it names', () => {
@@ -88,6 +95,22 @@ describe('what Antigravity offers, from the reply', () => {
 
   test('getSpec is case- and whitespace-insensitive', () => {
     expect(antigravityModelRegistry.getSpec('  GEMINI-3-FLASH  ')?.modelId).toBe('gemini-3-flash');
+  });
+});
+
+describe('Antigravity Gemini 4 Hydrogen, listed nameless as gemini-4-hydrogen-sonar', () => {
+  // The daily hosts' reply of 2026-11-25. Left out until then, for having no display name.
+  const spec = () => antigravitySpecs(parseListedModels(ANTIGRAVITY_DAILY_REPLY)).find((each) => each.modelId === 'gemini-4-hydrogen-sonar');
+
+  test('is offered under the id Google answers to, named from it', () => {
+    expect(spec()).toMatchObject({ displayName: 'Gemini 4 Hydrogen Sonar', maker: 'google', contextWindow: 1048576, maxOutputTokens: 65536 });
+    // Sent as itself: `gemini-4-hydrogen-medium` and its like answered 404 that day.
+    expect(spec()?.upstreamModelId).toBeUndefined();
+  });
+
+  test('thinks by level, so it is shaped as Gemini 3 and later are', () => {
+    expect(spec()?.thinksByLevel).toBe(true);
+    expect(shapeOf(spec()!)).toMatchObject({ maker: 'google', callIds: true, signatures: true, grounding: true, anthropic: false });
   });
 });
 

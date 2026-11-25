@@ -249,8 +249,10 @@ beside the union, and decides where a request goes (§5).
 What each offers is its own rule, read from its upstream's fields: Codex what its CLI's picker shows;
 Claude Code every listed model, a dated snapshot reachable by its undated id; Copilot the chat models
 its picker shows, policy not disabled, that it serves on `/chat/completions`; Kiro its catalogue,
-under the catalogue's spelling; Antigravity the union of its accounts' lists, without the models the
-reply marks internal or names nothing, one id per display name, a `-tiered` model at its level ids.
+under the catalogue's spelling; Antigravity the union of its accounts' lists on each of Google's hosts,
+with the hosts that listed each model, without the models the reply marks internal, one it names
+nothing named from its id (Gemini 4 Hydrogen, listed only so, as `gemini-4-hydrogen-sonar`), one id per
+display name, a `-tiered` model at its level ids.
 
 What an upstream does not state stays, keyed by what it is about — never as a list of which models
 exist, and a fact table names a model only to say something about it: the Claude models that accept
@@ -351,16 +353,24 @@ decides. An account that answers it does not have the model (Codex's 400 `model_
 Anthropic's 404 `not_found_error`, Copilot's 400 `model_not_supported`, Kiro's 400
 `INVALID_MODEL_ID`) hands the request to the next eligible account and loses nothing; that answer
 reaches the client only once no account is left. Antigravity keeps its accounts' lists on the
-accounts themselves, and is stricter, for the reason below.
+accounts themselves, and adds a rule of host, below.
 
-**An Antigravity account is offered only the models its own list has.** Google moves
-accounts to a new model generation one by one, and an account asked for a model it does
-not list answers "no longer available" as a 200 reply, which reads as the model's answer.
-Each account keeps the model ids its last readable `fetchAvailableModels` reply listed
-(`availableModels`, refreshed with the quota), and selection skips one whose list lacks the
-model, matched on the id Google knows it by (`gemini-3.8-flash` is `gemini-3.8-flash-medium`).
-An account with no list yet stays eligible. When every account has a list and none has the
-model, the request fails with a 404 `model_not_found` that names it, not the quota message.
+**An Antigravity account whose list lacks the model is passed over while another lists it.**
+Google moves accounts to a new model generation one by one, and an account asked for a model
+it does not list answers "no longer available" as a 200 reply, which reads as the model's
+answer. Each account keeps the model ids its last readable `fetchAvailableModels` reply from
+the first host listed (`availableModels`, refreshed with the quota), and while some account's
+list has the model, selection skips one whose list lacks it, matched on the id Google knows it
+by (`gemini-3.8-flash` is `gemini-3.8-flash-medium`). An account with no list yet stays
+eligible. When no account's list has the model, every account may be asked, as with the other
+providers, and Google's answer decides: Nougate refuses no model by its lists.
+
+**An Antigravity request goes to a host that listed its model.** Google's hosts do not list
+the same models: on 2026-11-25 Gemini 4 Hydrogen was on the two daily hosts only, Gemini 2.5
+Pro on the production host only, and a host asked for a model it does not list answered a
+404, or a 429 that would be read as the account's quota spent. So every host is asked for its
+list, each model keeps the hosts that listed it, and the endpoint walk of a retry keeps to
+those hosts. A model no list has walks every endpoint, as before.
 
 Failure of one account is not failure of the request — the executor retries with the next
 account before surfacing an error, and a bare model then falls through to the next

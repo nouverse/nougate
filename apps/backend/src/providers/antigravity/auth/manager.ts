@@ -344,10 +344,13 @@ function getPidOffset(): number {
 export async function getBestAccount(pool?: "cli" | "sandbox", model?: string, clientId?: string, excludeEmails: string[] = [], skipRescue: boolean = false): Promise<AntigravityAccount | null> {
   if (accounts.length === 0) return null;
   const now = Date.now();
-  // An account whose own list lacks the model is dropped here, with the accounts that cannot be
-  // used at all, so that no path below offers it: not the cache-first wait, not the rescue.
+  // When some account's own list has the model, an account whose list lacks it is dropped here, with
+  // the accounts that cannot be used at all, so that no path below offers it: not the cache-first
+  // wait, not the rescue. When no list has it, every account may be asked, and Google answers for
+  // the model: Nougate does not refuse a model by its lists.
+  const listedSomewhere = model !== undefined && !isModelListedNowhere(model);
   const usable = accounts.filter(a =>
-    a.refreshToken && !a.challenge && !excludeEmails.includes(a.email) && !isModelUnlistedFor(a, model));
+    a.refreshToken && !a.challenge && !excludeEmails.includes(a.email) && !(listedSomewhere && isModelUnlistedFor(a, model)));
   if (pool) {
     let candidates = usable.filter(a => {
       if (isModelUnsupportedFor(a, model)) return false;
@@ -556,12 +559,14 @@ export function isModelUnsupportedFor(account: AntigravityAccount, model?: strin
 }
 
 /**
- * Whether Google's own model list for this account leaves `model` out.
+ * Whether Google's own model list for this account (from the first host, `api/quota.ts`) leaves
+ * `model` out.
  *
  * Google moves accounts to a new model generation one by one, and an account asked for a model it
  * does not list answers "no longer available" as a 200 reply, which reaches the client as the
- * model's answer: one not yet on Claude 5.5 answers 5.5 so, one already moved answers 4.6 so. The
- * list is matched on the id Google knows the model by, which for an alias is not `model` itself.
+ * model's answer: one not yet on Claude 5.5 answers 5.5 so, one already moved answers 4.6 so. So
+ * while another account lists the model, this one is not asked (`getBestAccount`). The list is
+ * matched on the id Google knows the model by, which for an alias is not `model` itself.
  *
  * An account with no list stays eligible. Its models were never fetched or the fetch failed, and a
  * gap in what we know must not keep a request from an account that may serve it.
@@ -583,11 +588,11 @@ export function isModelUnlistedFor(account: AntigravityAccount, model?: string):
 }
 
 /**
- * Whether no account can serve `model` by its own list: every account has a list, and none has it.
+ * Whether no account's own list has `model`: every account has a list, and none has it.
  *
- * Selection then offers no account at all, and the executor says so by naming the model rather
- * than with the quota message an empty pool gets otherwise. With no accounts there is nothing to
- * say about the model, so this is false.
+ * Selection then offers every account, and Google answers for the model: a model another host lists
+ * (Gemini 2.5 Pro, on 2026-11-25), or one a client names that no list shows yet, is not refused by
+ * Nougate. With no accounts there is nothing to say about the model, so this is false.
  */
 export function isModelListedNowhere(model: string): boolean {
   return accounts.length > 0 && accounts.every(account => isModelUnlistedFor(account, model));

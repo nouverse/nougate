@@ -250,6 +250,27 @@ export const ANTIGRAVITY_NOT_MOVED_REPLY = {
   ...lists,
 };
 
+/**
+ * One account's `fetchAvailableModels` on 2026-11-25 from the production host. It lists Gemini 2.5 Pro
+ * and Antigravity's internal chat models, which the daily hosts do not, and no Gemini 4.
+ */
+export const ANTIGRAVITY_PRODUCTION_REPLY = ANTIGRAVITY_NOT_MOVED_REPLY;
+
+/**
+ * The same account's reply from the daily hosts, the ones Antigravity's own clients ask: Gemini 4
+ * Hydrogen is listed, with no display name, under the id it answers to, and Gemini 2.5 Pro is not.
+ */
+export const ANTIGRAVITY_DAILY_REPLY = {
+  models: {
+    ...Object.fromEntries(
+      Object.entries(ANTIGRAVITY_NOT_MOVED_REPLY.models).filter(([id]) => id !== 'gemini-2.5-pro' && !id.startsWith('chat_')),
+    ),
+    'gemini-4-hydrogen-sonar': { ...gemini, model: 'MODEL_PLACEHOLDER_M578', supportsImages: true, supportsVideo: true, supportsThinking: true, minThinkingBudget: 32, thinkingLevel: 1, recommended: true, maxTokens: 1048576, maxOutputTokens: 65536, supportedMimeTypes: GEMINI_FILES },
+  },
+  defaultAgentModelId: 'claude-sonnet-4-6',
+  ...lists,
+};
+
 /** Both accounts' models, as the provider unites them. */
 export function antigravityListed(): AntigravityListedModel[] {
   const byId = new Map<string, AntigravityListedModel>();
