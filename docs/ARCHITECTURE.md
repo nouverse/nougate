@@ -239,7 +239,8 @@ each whose body cannot throw, since a host's process is the gateway's. Each answ
 whole; the last good one is kept in `data/providers/<id>/models.json`, written atomically, and read
 back at start before boot goes on, so a restart or an outage never empties a picker. A failed fetch
 keeps the last list, and so does an answer listing nothing once there is a list to lose. Lookups read
-memory; nothing on the request path waits on the network.
+memory; nothing on the request path waits on the network. The providers on the account kit are the
+exception, until a list of theirs is known (§11).
 
 Accounts on different plans are offered different models, so every account is asked, one after
 another (at most twenty), and the list is the union; an account that cannot answer keeps what its last
@@ -282,16 +283,19 @@ must work. The shared mappers live in `core/mappers/` and are used by every prov
 | OpenAI | OpenAI | `openai-passthrough.ts` (sanitising only) |
 | Anthropic | Anthropic | passthrough with model swap |
 
-A provider whose upstream speaks neither supplies its own mappers under
-`providers/<id>/mappers/`. Two do:
+OpenAI's *Responses* API is the third upstream dialect, beside the others in `core/mappers/`:
+`openai-to-responses.ts` flattens `messages` into `input` (an assistant turn's `tool_calls`
+become sibling `function_call` items) and `responses-stream.ts` turns the Responses event
+stream back into Chat Completions chunks. An Anthropic client reaches it by composition —
+translated to Chat Completions first by the shared mapper, and back last — so there is one
+Responses translation rather than two that would drift. Codex and Grok speak it.
 
-- **Antigravity** — Google's Cloud Code Assist protocol.
-- **Codex** — OpenAI's *Responses* API, not Chat Completions. `openai-to-responses.ts`
-  flattens `messages` into `input` (an assistant turn's `tool_calls` become sibling
-  `function_call` items) and turns the Responses event stream back into Chat Completions
-  chunks. An Anthropic client reaches it by composition — translated to Chat Completions
-  first by the shared mapper, and back last — so there is one Responses translation rather
-  than two that would drift.
+`core/mappers/dialect.ts` is the whole table in two calls: `bodyForUpstream(protocol, dialect, …)`
+and `answerForClient(protocol, dialect, response, …)`, streamed or whole. The custom providers
+and every provider on the account kit (§11) use it, so a dialect is translated one way only.
+
+A provider whose upstream speaks none of the three supplies its own mappers under
+`providers/<id>/mappers/`: **Antigravity**, for Google's Cloud Code Assist protocol.
 
 > A native `/codex/v1/responses` route is still to come: `ProtocolId` already carries
 > `'codex'`, and a client that speaks Responses should not be translated to Chat
@@ -518,11 +522,47 @@ optional `getOAuthStartUrl(baseUrl, state)` / `handleOAuthCallback(code, baseUrl
 nonce, which the current route lacks), and the Antigravity specifics moved into the
 provider. Details in the `nougate-contributing` skill.
 
-Prefer device flow or key-based auth where the upstream offers it.
+Prefer device flow or key-based auth where the upstream offers it. Every provider on the
+account kit (§11) signs in by polling — an RFC 8628 device code, or Z.ai's sign-in page read
+back with a token of Nougate's own — so none of them needs these routes.
 
 ---
 
 ## 11. Adding a provider, in short
+
+### On the account kit
+
+A provider a person signs in to with an account is written on `core/account-provider/`: an
+`AccountProviderSpec` and `class XProvider extends AccountProvider`. Grok, Kimi Code, the GLM
+Coding Plan and MiniMax Code are; Antigravity, Codex, Claude Code, Copilot and Kiro came before
+it and keep their own code. The spec says only what differs between services:
+
+| Field | Says |
+|---|---|
+| `startSignIn()` / `pollSignIn(code, state)` | How a sign-in starts and is read back. `state` is what the poll needs (a PKCE verifier, a poll token, a device id) and is never kept on the account |
+| `identify(tokens, extra)` | Who signed in: the account's id, email, name, and what to keep with it |
+| `refresh?(account)` / `refreshLeadMs` | How a token is renewed, and how long before its end. Absent where the credential lives until the next sign-in |
+| `dialect` / `call(account, body, ctx)` | Which dialect the upstream speaks (§4), and where a call goes with which headers; the body arrives translated, for the provider to shape |
+| `planSpent?(status, body)` | A refusal the service words as its plan spent under a status other than 429 or 402 |
+| `models` | The models, with their windows and output limits |
+| `quotas?(account)` | What of the plan is left, in `IProviderQuota`'s shape (`core/account-provider/quota.ts`) |
+
+The kit does the rest, the same way for each: the pool, its health scores and cooldowns (§5),
+a token renewed before its end and one renewal at a time per account (MiniMax spends a refresh
+token on use), a 401 renewed and asked once more, a 429, a 402 or a spent plan resting the
+account and the next one asked, a model one account lacks asked of the next, a request's own
+4xx handed back costing no account anything, the dashboard's device-code screen, a pasted
+token, and the use read on the Quota tab. `core/account-provider/oauth.ts` holds the OAuth
+pieces they share (a form POST, RFC 8628's answers, the refresh grant, PKCE, a JWT's claims).
+
+Its tests stand a service in with `tests/unit/fixtures/stand-in.ts`: `fetch` replaced for the
+test, answering by routes in the service's own shapes, every call kept to be read back.
+
+The kit's providers write their model list down, where the others ask their upstream (§3):
+none of the four has a model list Nougate knows how to read yet. A list endpoint, once known,
+belongs in the kit as one more field.
+
+### By hand
 
 1. `apps/backend/src/providers/<id>/` — implement `IProvider`.
 2. Credentials via device flow or API keys where possible (see the gap above).

@@ -4,6 +4,15 @@ A provider is a self-contained plugin under `apps/backend/src/providers/<id>/`. 
 owns its credentials, accounts, model registry, upstream call and response mapping.
 Core code must never learn its name.
 
+**A provider a person signs in to with an account goes on the account kit first**
+(`core/account-provider/`, ARCHITECTURE §11): an `AccountProviderSpec` saying how its
+sign-in starts and is polled, who signed in, how its token renews, where a call goes in
+which dialect, its models and its use. Pool, scoring, cooldowns, single-flight refresh,
+retries, translation and the dashboard's device-code screen come with it. Grok, Kimi Code,
+the GLM Coding Plan and MiniMax Code are written that way; read one before writing the
+next, and test it against `tests/unit/fixtures/stand-in.ts`. The rest of this file is for a
+provider the kit does not fit.
+
 ---
 
 ## 1. The contract

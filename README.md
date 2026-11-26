@@ -97,10 +97,27 @@ Registration order is display order and bare-model routing order. Both are set i
 | **Claude Code** | `claudecode:` | Anthropic OAuth, or a pasted `setup-token` / API key | Five-hour and weekly plan windows from `/api/oauth/usage` | What Anthropic's `/v1/models` lists for the credential — Claude 4.5 to 5.5 on 2026-11-09 |
 | **GitHub Copilot** | `copilot:` | GitHub Device Flow (multi-account) | Monthly chat / completions / premium-request entitlements per seat | The chat models Copilot's `/models` shows in its picker and serves on `/chat/completions` — Claude, Gemini 3.8 Flash and 4 Argon on 2026-11-09 |
 | **Kiro** | `kiro:` | AWS Builder ID or IAM Identity Center device login, or a pasted token | Monthly credits per account, from Kiro's usage limits | What `ListAvailableModels` lists for the account, Claude and GPT with `-thinking` / `-agentic` variants |
+| **Grok** | `grok:` | A SuperGrok or X Premium+ account, signed in as Grok Build signs in (device code at auth.x.ai) | Monthly allowance, the SuperGrok week and on-demand credit, from Grok Build's billing call | Grok Build, Grok 4.7 and 4.5 |
+| **Kimi Code** | `kimi-code:` | A Kimi Code plan, by device code as its CLI signs in | The plan's week and rate window, from `/usages` | Kimi for Coding (and Highspeed), K3, K3.1 Pro (and Highspeed) |
+| **GLM Coding Plan** | `glm:` | Z.ai's GLM Coding Plan, signed in as ZCode signs in, or the plan's API key pasted | The plan's five-hour window and week, from Z.ai's monitor | GLM 5.3, 5.3 Flash, 5.2, 5.1, 5 Turbo, 5, 4.7, 4.6V |
+| **MiniMax Code** | `minimax-code:` | A MiniMax Code plan (international site), by device code as `mcode` signs in | — | MiniMax M3.1 Flash Preview, M3, M2.7 (and Highspeed) |
 | **Custom** | your own | Your own API keys (multi-key rotation) | — | Anything the upstream exposes — auto-discovered from its `/models` endpoint |
 
-The Codex provider speaks OpenAI's **Responses** API upstream, not Chat Completions;
-Nougate translates in both directions so your client never has to know.
+The Codex and Grok providers speak OpenAI's **Responses** API upstream, MiniMax Code speaks
+Anthropic Messages, the rest Chat Completions; Nougate translates in both directions so your
+client never has to know.
+
+Grok, Kimi Code, the GLM Coding Plan and MiniMax Code are adapted from
+[9router](https://github.com/decolua/9router) (MIT, its notice in [NOTICE](NOTICE)) and have
+not yet been tried on a real account: they are tested against stand-ins answering as 9router's
+code and tests have the real services answer. Their model lists are 9router's, written down,
+where the other providers ask their upstream: none of the four has a model list Nougate knows
+how to read yet.
+
+**Signing in a subscription here is at your own risk.** A subscription signed in outside its
+own client may break its maker's terms, and the maker may close the account; Google disabled
+one of Nougate's Antigravity accounts on 2026-11-25. A private protocol can change any day and
+stop the provider until it is followed. Each account put in is its owner's to risk.
 
 **A provider's models are the ones its upstream lists.** No model id is written into Nougate: each
 provider asks its upstream which models it offers — every account, at start, after an account is
@@ -819,6 +836,15 @@ account can renew itself.
 1. Navigate to dashboard → Providers → GitHub Copilot
 2. Click "Add Account" → Device code displayed
 3. Enter code at github.com/login/device → token auto-exchanges
+
+### Grok, Kimi Code, GLM Coding Plan, MiniMax Code (device code)
+1. Navigate to dashboard → Providers → the provider
+2. Click "Add Account" → open the page it links, and enter the code where it shows one
+   (Z.ai's sign-in shows none: approve on the page)
+3. Click "Verify Activation" once approved. Tokens renew themselves; a GLM Coding Plan
+   account holds the plan's API key, found or made under your own Z.ai project, which a new
+   sign-in replaces. A token or plan key pasted in the same dialog is kept as it is, with no
+   renewal
 
 ### Custom Provider (API keys)
 1. Dashboard → Custom Providers → **New provider**
