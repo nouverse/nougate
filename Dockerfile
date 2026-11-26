@@ -25,6 +25,8 @@ COPY --from=backend-deps /app/node_modules ./node_modules
 COPY apps/backend/src ./src
 COPY apps/backend/package.json ./
 COPY apps/backend/tsconfig.json ./
+# The MIT notice of the code adapted from 9router goes wherever that code goes.
+COPY NOTICE ./
 
 # Built Frontend
 COPY --from=frontend-builder /app/apps/frontend/dist ./frontend/dist
