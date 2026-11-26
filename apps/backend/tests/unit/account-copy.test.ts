@@ -14,7 +14,11 @@ import { AntigravityProvider } from '@/providers/antigravity';
 import { ClaudeCodeProvider } from '@/providers/claudecode';
 import { CodexProvider } from '@/providers/codex';
 import { CopilotProvider } from '@/providers/copilot';
+import { GlmProvider } from '@/providers/glm';
+import { GrokProvider } from '@/providers/grok';
+import { KimiProvider } from '@/providers/kimi';
 import { KiroProvider } from '@/providers/kiro';
+import { MiniMaxProvider } from '@/providers/minimax';
 
 const BUILT_IN: IProvider[] = [
   new AntigravityProvider(),
@@ -22,6 +26,10 @@ const BUILT_IN: IProvider[] = [
   new CodexProvider(),
   new CopilotProvider(),
   new KiroProvider(),
+  new GrokProvider(),
+  new KimiProvider(),
+  new GlmProvider(),
+  new MiniMaxProvider(),
 ];
 
 /** The flows a person completes on a sign-in screen — `api-key` is a custom provider's form, not this. */
@@ -31,7 +39,7 @@ describe('what a sign-in screen says, per provider', () => {
   const signIns = BUILT_IN.filter((provider) => SIGN_IN.has(provider.accountFlow ?? ''));
 
   test('there are some, so the rest of this means something', () => {
-    expect(signIns.length).toBeGreaterThanOrEqual(5);
+    expect(signIns.length).toBeGreaterThanOrEqual(9);
   });
 
   test('each names itself, says which account it takes, and where it goes in a list', () => {

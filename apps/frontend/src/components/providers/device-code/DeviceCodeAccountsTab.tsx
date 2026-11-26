@@ -222,12 +222,15 @@ export function DeviceCodeAccountsTab({ providerId, displayName, accounts, refre
           <div className="mt-5 space-y-5 font-sans">
             {deviceFlowData && (
               <div className="bg-base-200 p-4 rounded-xl border border-base-300 space-y-3">
-                <div className="text-center space-y-1">
-                  <span className="text-[10px] text-base-content/40 font-bold uppercase tracking-wider">Activation Code</span>
-                  <div className="text-2xl font-mono font-black text-primary tracking-widest bg-base-300 py-2 px-4 rounded-lg select-all border border-base-300">
-                    {deviceFlowData.user_code}
+                {/* A sign-in that names no code is approved on the page itself. */}
+                {deviceFlowData.user_code && (
+                  <div className="text-center space-y-1">
+                    <span className="text-[10px] text-base-content/40 font-bold uppercase tracking-wider">Activation Code</span>
+                    <div className="text-2xl font-mono font-black text-primary tracking-widest bg-base-300 py-2 px-4 rounded-lg select-all border border-base-300">
+                      {deviceFlowData.user_code}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <a
                   href={deviceFlowData.verification_uri_complete || deviceFlowData.verification_uri}
@@ -238,7 +241,9 @@ export function DeviceCodeAccountsTab({ providerId, displayName, accounts, refre
                   1. Open Activation Page ↗
                 </a>
                 <p className="text-[10px] text-base-content/50 text-center leading-relaxed">
-                  Click the button above and paste the activation code.
+                  {deviceFlowData.user_code
+                    ? 'Click the button above and paste the activation code.'
+                    : 'Click the button above and approve the sign-in there.'}
                 </p>
 
                 <button

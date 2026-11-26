@@ -25,6 +25,10 @@ import { CopilotProvider } from "@/providers/copilot";
 import { ClaudeCodeProvider } from "@/providers/claudecode";
 import { CodexProvider } from "@/providers/codex";
 import { KiroProvider } from "@/providers/kiro";
+import { GrokProvider } from "@/providers/grok";
+import { GlmProvider } from "@/providers/glm";
+import { KimiProvider } from "@/providers/kimi";
+import { MiniMaxProvider } from "@/providers/minimax";
 import { registerOpenAIProtocol } from "@/protocols/openai";
 import { registerAnthropicProtocol } from "@/protocols/anthropic";
 import { handleRequest } from "@/router";
@@ -98,6 +102,12 @@ export async function boot(options: BootOptions = {}): Promise<(req: Request) =>
   const kiroProvider = new KiroProvider();
   await kiroProvider.init();
   registerProvider(kiroProvider);
+
+  // The providers written on the account kit (`core/account-provider`): each its sign-in, call and models.
+  for (const provider of [new GrokProvider(), new GlmProvider(), new KimiProvider(), new MiniMaxProvider()]) {
+    await provider.init();
+    registerProvider(provider);
+  }
 
   // Registered last so a custom provider can never shadow a built-in ID.
   await initCustomProviders();
