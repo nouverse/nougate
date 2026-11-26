@@ -100,19 +100,20 @@ Registration order is display order and bare-model routing order. Both are set i
 | **Grok** | `grok:` | A SuperGrok or X Premium+ account, signed in as Grok Build signs in (device code at auth.x.ai) | Monthly allowance, the SuperGrok week and on-demand credit, from Grok Build's billing call | Grok Build, Grok 4.7 and 4.5 |
 | **Kimi Code** | `kimi-code:` | A Kimi Code plan, by device code as its CLI signs in | The plan's week and rate window, from `/usages` | Kimi for Coding (and Highspeed), K3, K3.1 Pro (and Highspeed) |
 | **GLM Coding Plan** | `glm:` | Z.ai's GLM Coding Plan, signed in as ZCode signs in, or the plan's API key pasted | The plan's five-hour window and week, from Z.ai's monitor | GLM 5.3, 5.3 Flash, 5.2, 5.1, 5 Turbo, 5, 4.7, 4.6V |
+| **Cursor** | `cursor:` | A Cursor subscription, signed in as Cursor's CLI signs in (a page on cursor.com to approve); the token is used until it ends, and its end shows on the account | When the sign-in ends | 9router's list: Claude 4.5 and 4.6, GPT 5.2 and 5.3 Codex, Gemini 3 Flash Preview, Kimi K2.5 |
 | **MiniMax Code** | `minimax-code:` | A MiniMax Code plan (international site), by device code as `mcode` signs in | — | MiniMax M3.1 Flash Preview, M3, M2.7 (and Highspeed) |
 | **Custom** | your own | Your own API keys (multi-key rotation) | — | Anything the upstream exposes — auto-discovered from its `/models` endpoint |
 
 The Codex and Grok providers speak OpenAI's **Responses** API upstream, MiniMax Code speaks
-Anthropic Messages, the rest Chat Completions; Nougate translates in both directions so your
-client never has to know.
+Anthropic Messages, Cursor its own agent stream (protobuf over HTTP/2), the rest Chat
+Completions; Nougate translates in both directions so your client never has to know.
 
-Grok, Kimi Code, the GLM Coding Plan and MiniMax Code are adapted from
-[9router](https://github.com/decolua/9router) (MIT, its notice in [NOTICE](NOTICE)) and have
-not yet been tried on a real account: they are tested against stand-ins answering as 9router's
-code and tests have the real services answer. Their model lists are 9router's, written down,
-where the other providers ask their upstream: none of the four has a model list Nougate knows
-how to read yet.
+Grok, Kimi Code, the GLM Coding Plan, MiniMax Code and Cursor's calls are adapted from
+[9router](https://github.com/decolua/9router) (MIT, its notice in [NOTICE](NOTICE)); Cursor's
+sign-in is read from Cursor's own CLI. None has been tried on a real account yet: they are
+tested against stand-ins answering as 9router's code and tests have the real services answer.
+Their model lists are 9router's, written down, where the other providers ask their upstream:
+none of the five has a model list Nougate reads yet.
 
 **Signing in a subscription here is at your own risk.** A plan signed in outside its own tool
 may break its maker's terms, and the maker may close the account. A private protocol can change
@@ -836,14 +837,15 @@ account can renew itself.
 2. Click "Add Account" → Device code displayed
 3. Enter code at github.com/login/device → token auto-exchanges
 
-### Grok, Kimi Code, GLM Coding Plan, MiniMax Code (device code)
+### Grok, Kimi Code, GLM Coding Plan, MiniMax Code, Cursor (device code)
 1. Navigate to dashboard → Providers → the provider
 2. Click "Add Account" → open the page it links, and enter the code where it shows one
-   (Z.ai's sign-in shows none: approve on the page)
+   (Z.ai's and Cursor's sign-ins show none: approve on the page)
 3. Click "Verify Activation" once approved. Tokens renew themselves; a GLM Coding Plan
    account holds the plan's API key, found or made under your own Z.ai project, which a new
-   sign-in replaces. A token or plan key pasted in the same dialog is kept as it is, with no
-   renewal
+   sign-in replaces. Cursor's token is not renewed, as Cursor's CLI does not renew it: the
+   account's Quota tab says when it ends, and a new sign-in replaces it. A token or plan key
+   pasted in the same dialog is kept as it is, with no renewal
 
 ### Custom Provider (API keys)
 1. Dashboard → Custom Providers → **New provider**

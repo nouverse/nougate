@@ -6,7 +6,9 @@ Nougate includes work adapted from third-party software, under the licence below
 The account providers for Grok, Kimi Code, the GLM Coding Plan and MiniMax Code
 (apps/backend/src/providers/grok, kimi, glm, minimax) are adapted from 9router:
 their sign-in flows, client ids, endpoints, headers, request shapes, model lists
-and use readers. Each file names the 9router files it follows.
+and use readers. Cursor's call (apps/backend/src/providers/cursor: its agent
+stream, protobuf, headers and model list) is adapted from 9router too; its
+sign-in is not. Each file names the 9router files it follows.
 
 MIT License
 

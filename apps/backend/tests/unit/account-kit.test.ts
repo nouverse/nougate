@@ -121,6 +121,15 @@ describe('a sign-in by device code', () => {
   });
 });
 
+describe('a spec', () => {
+  test('says where a call goes or carries it itself, one of the two, or the provider does not load', () => {
+    const { call, ...noCall } = spec();
+    expect(() => new AccountProvider(noCall as AccountProviderSpec, join(dir, 'a.json'))).toThrow('one of the two');
+    expect(() => new AccountProvider({ ...spec(), transport: async () => new Response('') }, join(dir, 'b.json'))).toThrow('one of the two');
+    expect(call).toBeDefined();
+  });
+});
+
 describe('a pasted token', () => {
   test('is kept as the account\'s access token, named as a signed-in one is, with no refresh to spend', async () => {
     const p = provider();

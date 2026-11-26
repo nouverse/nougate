@@ -28,7 +28,9 @@ import {
   ProviderResponseError,
   ProviderUnavailableError,
 } from '@/core/upstream-errors';
+import { jwtClaims } from './oauth';
 import { ACCOUNT_WIDE, AccountPool } from './pool';
+import { resetIn } from './quota';
 import { SignInGoneError, type AccountProviderSpec, type KitAccount, type KitModel, type TokenSet } from './types';
 
 /** The request ceiling a model gets when its maker states none: the custom providers' default. */
@@ -57,6 +59,12 @@ function toSpec(model: KitModel): IModelSpec {
   };
 }
 
+/** The end a JWT states (`exp`), in epoch milliseconds; undefined when the token is not one or states none. */
+function jwtEnd(token: string): number | undefined {
+  const exp = Number(jwtClaims(token)?.exp);
+  return Number.isFinite(exp) && exp > 0 ? exp * 1000 : undefined;
+}
+
 /** Seconds a `Retry-After` header names, as milliseconds; undefined when it names none. */
 function retryAfterMs(response: Response): number | undefined {
   const raw = response.headers.get('retry-after');
@@ -75,6 +83,7 @@ export class AccountProvider implements IProvider {
   private readonly renewals = new Map<string, Promise<KitAccount>>();
 
   constructor(private readonly spec: AccountProviderSpec, poolFile?: string) {
+    if (!spec.call === !spec.transport) throw new Error(`Provider "${spec.id}": its spec says where a call goes (call) or carries it (transport), one of the two.`);
     this.pool = new AccountPool(spec.id, poolFile);
     for (const model of spec.models) this.specs.set(model.id, toSpec(model));
   }
@@ -225,10 +234,11 @@ export class AccountProvider implements IProvider {
 
   /** One call, with its own deadline; null when it never got an answer. */
   private async send(account: KitAccount, body: any, ctx: { sessionId?: string; stream: boolean; modelId: string }, modelSpec: IModelSpec): Promise<Response | null> {
-    const call = this.spec.call(account, structuredClone(body), ctx);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), modelSpec.timeoutMs ?? DEFAULT_TIMEOUT_MS);
     try {
+      if (this.spec.transport) return await this.spec.transport(account, structuredClone(body), { ...ctx, signal: controller.signal });
+      const call = this.spec.call!(account, structuredClone(body), ctx);
       return await fetch(call.url, {
         method: 'POST',
         headers: call.headers,
@@ -283,20 +293,37 @@ export class AccountProvider implements IProvider {
   }
 
   async getQuotas(): Promise<IProviderQuota[]> {
-    if (!this.spec.quotas) return [];
     const reported = await Promise.all(
       this.pool.list()
         .filter((account) => account.status !== 'invalid')
         .map(async (account) => {
+          const ending = this.signInEnding(account);
+          if (!this.spec.quotas) return ending;
           try {
-            return await this.spec.quotas!(await this.fresh(account));
+            return [...ending, ...(await this.spec.quotas(await this.fresh(account)))];
           } catch (error) {
             console.warn(`[${this.id}] use of ${account.id} not read:`, String(error).slice(0, 200));
-            return [];
+            return ending;
           }
         }),
     );
     return reported.flat();
+  }
+
+  /**
+   * A token that ends and cannot be renewed (no refresh, as Cursor's CLI keeps its sign-in) is said on the account
+   * before it ends: how much of it is left, and when it ends, so the person signs in again before requests fail.
+   */
+  private signInEnding(account: KitAccount): IProviderQuota[] {
+    if (!account.expiresAt || (this.spec.refresh && account.refreshToken)) return [];
+    const now = Date.now();
+    const lifetime = account.expiresAt - (account.signedInAt ?? now);
+    const left = Math.max(0, account.expiresAt - now);
+    return [{
+      id: `${account.id}:sign-in`,
+      label: left > 0 ? `Sign-in ends in ${resetIn(account.expiresAt, now)}` : 'Sign-in ended: sign in again',
+      remainingFraction: lifetime > 0 ? Math.min(1, left / lifetime) : 0,
+    }];
   }
 
   getStrategy(): string {
@@ -381,7 +408,9 @@ export class AccountProvider implements IProvider {
       label: who.label,
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
-      expiresAt: tokens.expiresIn ? Date.now() + tokens.expiresIn * 1000 : undefined,
+      // A token with no stated lifetime may still say its end in its own claims (Cursor's does).
+      expiresAt: tokens.expiresIn ? Date.now() + tokens.expiresIn * 1000 : jwtEnd(tokens.accessToken),
+      signedInAt: Date.now(),
       extra: { ...extra, ...(who.extra ?? {}) },
     });
   }

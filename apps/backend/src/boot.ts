@@ -29,6 +29,7 @@ import { GrokProvider } from "@/providers/grok";
 import { GlmProvider } from "@/providers/glm";
 import { KimiProvider } from "@/providers/kimi";
 import { MiniMaxProvider } from "@/providers/minimax";
+import { CursorProvider } from "@/providers/cursor";
 import { registerOpenAIProtocol } from "@/protocols/openai";
 import { registerAnthropicProtocol } from "@/protocols/anthropic";
 import { handleRequest } from "@/router";
@@ -104,7 +105,7 @@ export async function boot(options: BootOptions = {}): Promise<(req: Request) =>
   registerProvider(kiroProvider);
 
   // The providers written on the account kit (`core/account-provider`): each its sign-in, call and models.
-  for (const provider of [new GrokProvider(), new GlmProvider(), new KimiProvider(), new MiniMaxProvider()]) {
+  for (const provider of [new GrokProvider(), new GlmProvider(), new KimiProvider(), new MiniMaxProvider(), new CursorProvider()]) {
     await provider.init();
     registerProvider(provider);
   }

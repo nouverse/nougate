@@ -534,7 +534,7 @@ back with a token of Nougate's own — so none of them needs these routes.
 
 A provider a person signs in to with an account is written on `core/account-provider/`: an
 `AccountProviderSpec` and `class XProvider extends AccountProvider`. Grok, Kimi Code, the GLM
-Coding Plan and MiniMax Code are; Antigravity, Codex, Claude Code, Copilot and Kiro came before
+Coding Plan, MiniMax Code and Cursor are; Antigravity, Codex, Claude Code, Copilot and Kiro came before
 it and keep their own code. The spec says only what differs between services:
 
 | Field | Says |
@@ -543,6 +543,7 @@ it and keep their own code. The spec says only what differs between services:
 | `identify(tokens, extra)` | Who signed in: the account's id, email, name, and what to keep with it |
 | `refresh?(account)` / `refreshLeadMs` | How a token is renewed, and how long before its end. Absent where the credential lives until the next sign-in |
 | `dialect` / `call(account, body, ctx)` | Which dialect the upstream speaks (§4), and where a call goes with which headers; the body arrives translated, for the provider to shape |
+| `transport(account, body, ctx)` | In place of `call`, where a call is not one HTTP request (Cursor's two-way HTTP/2 stream): the provider carries it and answers as the dialect's own HTTP answer would, status included |
 | `planSpent?(status, body)` | A refusal the service words as its plan spent under a status other than 429 or 402 |
 | `models` | The models, with their windows and output limits |
 | `quotas?(account)` | What of the plan is left, in `IProviderQuota`'s shape (`core/account-provider/quota.ts`) |
@@ -552,14 +553,15 @@ a token renewed before its end and one renewal at a time per account (MiniMax sp
 token on use), a 401 renewed and asked once more, a 429, a 402 or a spent plan resting the
 account and the next one asked, a model one account lacks asked of the next, a request's own
 4xx handed back costing no account anything, the dashboard's device-code screen, a pasted
-token, and the use read on the Quota tab. `core/account-provider/oauth.ts` holds the OAuth
+token, the use read on the Quota tab, and, for a token that ends and cannot be renewed (its
+end read from its own claims where the sign-in states none), "Sign-in ends in …" on that tab. `core/account-provider/oauth.ts` holds the OAuth
 pieces they share (a form POST, RFC 8628's answers, the refresh grant, PKCE, a JWT's claims).
 
 Its tests stand a service in with `tests/unit/fixtures/stand-in.ts`: `fetch` replaced for the
 test, answering by routes in the service's own shapes, every call kept to be read back.
 
 The kit's providers write their model list down, where the others ask their upstream (§3):
-none of the four has a model list Nougate knows how to read yet. A list endpoint, once known,
+none of the five has a model list Nougate reads yet. A list endpoint, once known,
 belongs in the kit as one more field.
 
 ### By hand

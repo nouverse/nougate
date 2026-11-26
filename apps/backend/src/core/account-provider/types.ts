@@ -31,6 +31,8 @@ export interface KitAccount {
   refreshToken?: string;
   /** Epoch milliseconds the access token ends at; absent when it does not end on a clock. */
   expiresAt?: number;
+  /** When this sign-in was kept, for how much of a token that cannot be renewed is left. */
+  signedInAt?: number;
   /** What the provider keeps of its own: a device id, a user id, a plan's name. */
   extra?: Record<string, unknown>;
   healthScore: number;
@@ -105,7 +107,13 @@ export interface AccountProviderSpec {
   refreshLeadMs?: number;
   dialect: UpstreamDialect;
   /** Where the call goes and with what, the body already translated; a provider may adjust the body here. */
-  call(account: KitAccount, body: any, ctx: CallContext): UpstreamCall;
+  call?(account: KitAccount, body: any, ctx: CallContext): UpstreamCall;
+  /**
+   * The call carried by the provider itself, where it is not one HTTP request (Cursor's two-way stream): answered as
+   * the dialect's own HTTP answer would be, its status included, so the kit reads a refusal the same way. A spec has
+   * this or `call`.
+   */
+  transport?(account: KitAccount, body: any, ctx: CallContext & { signal: AbortSignal }): Promise<Response>;
   /**
    * A refusal the service words as its plan spent, under a status other than 429 or 402 (MiniMax sends some as 403):
    * the account rests and the next is asked, as at a 429.
