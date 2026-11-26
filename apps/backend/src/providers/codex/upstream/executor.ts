@@ -23,7 +23,7 @@ import { refreshTokens, isPermanentRefreshFailure, type TokenRefreshError } from
 import type { CodexAccount } from '../auth/types';
 import { getCodexConfig } from '../config/provider-config';
 import { transformCodexRequest } from './request-transform';
-import { peekSseTransientError, MODEL_CAPACITY_MESSAGE, streamFailureAnswer } from './stream';
+import { peekSseTransientError, MODEL_CAPACITY_MESSAGE, streamFailureAnswer } from '@/core/mappers/responses-stream';
 
 const CODEX_ORIGINATOR = 'codex_cli_rs';
 

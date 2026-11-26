@@ -24,9 +24,9 @@ import { addOAuthAccount, getAccounts, initManager } from '@/providers/codex/aut
 import {
   createResponsesToOpenAIStreamTransformer,
   finalizeResponsesToOpenAIResponse,
-} from '@/providers/codex/mappers/openai-to-responses';
+} from '@/core/mappers/openai-to-responses';
 import { CodexExecutor } from '@/providers/codex/upstream/executor';
-import { peekSseTransientError } from '@/providers/codex/upstream/stream';
+import { peekSseTransientError } from '@/core/mappers/responses-stream';
 import { getModelSpec } from '@/providers/codex/config/model-specs';
 import { clearSeeds, seedCodex } from './fixtures/upstream-models';
 

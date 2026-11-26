@@ -28,7 +28,7 @@
  */
 
 import { ProviderResponseError, UnsupportedContentPartError } from '@/core/upstream-errors';
-import { failureOf, streamFailureAnswer, type StreamFailure } from '../upstream/stream';
+import { failureOf, streamFailureAnswer, type StreamFailure } from './responses-stream';
 
 /** Chat Completions tool shape, kept as-is: `normalizeCodexTools` flattens it downstream. */
 type Json = Record<string, any>;

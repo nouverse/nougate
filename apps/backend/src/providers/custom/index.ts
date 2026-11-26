@@ -8,22 +8,7 @@ import type {
 } from '@/core/interfaces';
 import type { JitterConfig } from '@/core/jitter';
 import { getProxyConfig } from '@/config/manager';
-import { getCavemanPrompt } from '@/core/caveman';
-import {
-  createOpenAIToAnthropicStreamTransformer,
-  finalizeOpenAIToAnthropicResponse,
-  mapAnthropicToOpenAI,
-} from '@/core/mappers/anthropic-to-openai';
-import {
-  createOpenAIStreamTransformer,
-  finalizeOpenAIResponse,
-  sanitizeOpenAIBody,
-} from '@/core/mappers/openai-passthrough';
-import {
-  createAnthropicToOpenAIStreamTransformer,
-  finalizeAnthropicToOpenAIResponse,
-  mapOpenAIToAnthropic,
-} from '@/core/mappers/openai-to-anthropic';
+import { answerForClient, bodyForUpstream } from '@/core/mappers/dialect';
 import { executeCustomRequest } from './executor';
 import {
   type CustomProviderKeyRecord,
@@ -57,30 +42,6 @@ function toModelSpec(model: CustomProviderModelRecord): IModelSpec {
     inputPricePer1M: model.inputPricePer1M ?? undefined,
     outputPricePer1M: model.outputPricePer1M ?? undefined,
   };
-}
-
-/**
- * Anthropic in, Anthropic upstream: the body passes through untouched apart
- * from the model swap. Caveman mode is still applied here so the feature
- * behaves the same on every protocol/style combination.
- */
-function passthroughAnthropicBody(body: any, upstreamModelId: string): any {
-  const passthrough = { ...body, model: upstreamModelId };
-  const cavemanPrefix = getCavemanPrompt();
-
-  if (!cavemanPrefix) {
-    return passthrough;
-  }
-
-  if (typeof passthrough.system === 'string') {
-    passthrough.system = `${cavemanPrefix}\n\n${passthrough.system}`;
-  } else if (Array.isArray(passthrough.system)) {
-    passthrough.system = [{ type: 'text', text: cavemanPrefix }, ...passthrough.system];
-  } else {
-    passthrough.system = cavemanPrefix;
-  }
-
-  return passthrough;
 }
 
 /**
@@ -258,14 +219,7 @@ export class CustomProvider implements IProvider {
     const upstreamStyle = this.record.apiStyle;
 
     // Translate the client's protocol into whatever dialect this upstream speaks.
-    const upstreamBody =
-      upstreamStyle === 'anthropic'
-        ? protocol === 'anthropic'
-          ? passthroughAnthropicBody(body, upstreamModelId)
-          : mapOpenAIToAnthropic(body, upstreamModelId, modelSpec.maxOutputTokens, this.id)
-        : protocol === 'anthropic'
-          ? mapAnthropicToOpenAI(body, upstreamModelId)
-          : sanitizeOpenAIBody(body, upstreamModelId);
+    const upstreamBody = bodyForUpstream(protocol, upstreamStyle, body, upstreamModelId, modelSpec.maxOutputTokens, this.id);
 
     const result = await executeCustomRequest({
       provider: this.record,
@@ -290,78 +244,7 @@ export class CustomProvider implements IProvider {
       'X-Custom-Attempts': result.attempts.toString(),
     };
 
-    // Same dialect on both sides: only the public model name needs restoring.
-    if (upstreamStyle === protocol) {
-      if (!isStreaming) {
-        return protocol === 'anthropic'
-          ? await this.rewriteAnthropicModel(result.response, publicModelId)
-          : await finalizeOpenAIResponse(result.response, publicModelId);
-      }
-
-      if (!result.response.body) {
-        throw new Error(`No response body from custom provider "${this.id}"`);
-      }
-
-      if (protocol === 'anthropic') {
-        // Anthropic streams carry the model only in message_start; passing the
-        // bytes through untouched is both correct and cheapest.
-        return new Response(result.response.body, { status: 200, headers: streamHeaders });
-      }
-
-      return new Response(
-        result.response.body.pipeThrough(createOpenAIStreamTransformer(publicModelId)),
-        { status: 200, headers: streamHeaders },
-      );
-    }
-
-    // Client spoke Anthropic, upstream speaks OpenAI.
-    if (protocol === 'anthropic') {
-      const messageId = `msg_${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`;
-
-      if (!isStreaming) {
-        return await finalizeOpenAIToAnthropicResponse(result.response, publicModelId, messageId);
-      }
-      if (!result.response.body) {
-        throw new Error(`No response body from custom provider "${this.id}"`);
-      }
-      return new Response(
-        result.response.body.pipeThrough(
-          createOpenAIToAnthropicStreamTransformer(publicModelId, messageId),
-        ),
-        { status: 200, headers: streamHeaders },
-      );
-    }
-
-    // Client spoke OpenAI, upstream speaks Anthropic.
-    if (!isStreaming) {
-      return await finalizeAnthropicToOpenAIResponse(result.response, publicModelId);
-    }
-    if (!result.response.body) {
-      throw new Error(`No response body from custom provider "${this.id}"`);
-    }
-    return new Response(
-      result.response.body.pipeThrough(createAnthropicToOpenAIStreamTransformer(publicModelId)),
-      { status: 200, headers: streamHeaders },
-    );
-  }
-
-  /**
-   * Restore the public `provider:model` name on an Anthropic response.
-   */
-  private async rewriteAnthropicModel(response: Response, publicModelId: string): Promise<Response> {
-    try {
-      const data = await response.json();
-      data.model = publicModelId;
-      return new Response(JSON.stringify(data), {
-        status: response.status,
-        headers: {
-          'Content-Type': 'application/json',
-          'Access-Control-Allow-Origin': '*',
-        },
-      });
-    } catch {
-      return response;
-    }
+    return answerForClient(protocol, upstreamStyle, result.response, publicModelId, isStreaming, streamHeaders, `custom provider "${this.id}"`);
   }
 
   getConfig(): any {

@@ -4,7 +4,7 @@ import { antigravityModelRegistry } from "@/providers/antigravity/config/model-s
 import { claudeCodeModelRegistry } from "@/providers/claudecode/config/model-specs";
 import { clearSeeds, seedAntigravity, seedClaudeCode } from "./fixtures/upstream-models";
 import { mapOpenAIToAnthropic } from "@/core/mappers/openai-to-anthropic";
-import { mapOpenAIToResponses } from "@/providers/codex/mappers/openai-to-responses";
+import { mapOpenAIToResponses } from "@/core/mappers/openai-to-responses";
 import { UnsupportedContentPartError } from "@/core/upstream-errors";
 import { loadProxyConfig } from "@/config/manager";
 import type { IModelRegistry, IModelSpec, IProvider } from "@/core/interfaces";

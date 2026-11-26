@@ -41,7 +41,7 @@ import {
   createResponsesToOpenAIStreamTransformer,
   finalizeResponsesToOpenAIResponse,
   mapOpenAIToResponses,
-} from './mappers/openai-to-responses';
+} from '@/core/mappers/openai-to-responses';
 import {
   createOpenAIToAnthropicStreamTransformer,
   finalizeOpenAIToAnthropicResponse,

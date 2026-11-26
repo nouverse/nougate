@@ -11,7 +11,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   createResponsesToOpenAIStreamTransformer,
   finalizeResponsesToOpenAIResponse,
-} from '@/providers/codex/mappers/openai-to-responses';
+} from '@/core/mappers/openai-to-responses';
 
 const event = (payload: Record<string, unknown>) => `event: ${payload.type}\ndata: ${JSON.stringify(payload)}\n\n`;
 const call = (n: number, args: string) => ({ type: 'function_call', id: `fc_${n}`, call_id: `call_${n}`, name: 'glob', arguments: args });
