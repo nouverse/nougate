@@ -21,6 +21,7 @@ import type {
 } from '@/core/interfaces';
 import { normalizeJitterConfig, type JitterConfig } from '@/core/jitter';
 import { answerForClient, bodyForUpstream } from '@/core/mappers/dialect';
+import { peekSseTransientError, streamFailureAnswer } from '@/core/mappers/responses-stream';
 import {
   classifyUpstreamError,
   ModelUnavailableError,
@@ -36,6 +37,8 @@ import { SignInGoneError, type AccountProviderSpec, type KitAccount, type KitMod
 /** The request ceiling a model gets when its maker states none: the custom providers' default. */
 const DEFAULT_MAX_OUTPUT_TOKENS = 8192;
 const DEFAULT_TIMEOUT_MS = 120_000;
+/** How long a renewal that failed for a moment waits before it is tried again: Codex's (`REFRESH_RETRY_COOLDOWN_MS`). */
+const RENEWAL_RETRY_MS = 30_000;
 /** A sign-in started and never finished is forgotten after this. */
 const SIGN_IN_TTL_MS = 30 * 60 * 1000;
 
@@ -81,6 +84,8 @@ export class AccountProvider implements IProvider {
   private readonly specs = new Map<string, IModelSpec>();
   private readonly signIns = new Map<string, { state: Record<string, unknown>; until: number }>();
   private readonly renewals = new Map<string, Promise<KitAccount>>();
+  /** Until when a renewal that failed for a moment is not tried again, by account. */
+  private readonly renewalPaused = new Map<string, number>();
 
   constructor(private readonly spec: AccountProviderSpec, poolFile?: string) {
     if (!spec.call === !spec.transport) throw new Error(`Provider "${spec.id}": its spec says where a call goes (call) or carries it (transport), one of the two.`);
@@ -126,9 +131,19 @@ export class AccountProvider implements IProvider {
 
   getModelRegistry(): IModelRegistry {
     return {
-      getSpec: (modelId) => this.specs.get(modelId) ?? null,
+      getSpec: (modelId) => this.specs.get(modelId) ?? this.unlisted(modelId),
       listModelIds: () => [...this.specs.keys()],
     };
+  }
+
+  /** A model the provider does not list, asked for by name: sent with a default spec where validation is bypassed, as a custom provider's is. */
+  private unlisted(modelId: string): IModelSpec | null {
+    try {
+      return getProxyConfig().bypassModelValidation ? toSpec({ id: modelId }) : null;
+    } catch {
+      // Config not loaded (scripts, tests): only the listed models.
+      return null;
+    }
   }
 
   getSupportedModels(): string[] {
@@ -166,16 +181,18 @@ export class AccountProvider implements IProvider {
         continue;
       }
 
+      const used = account.accessToken;
       let response = await this.send(account, translated, { sessionId: ctx.sessionId, stream: isStreaming, modelId: upstreamModelId }, modelSpec);
       if (response === null) {
         this.pool.faulted(account.id);
         continue;
       }
 
-      // A token the upstream no longer takes, though its clock said it was good: renewed once, and asked again.
+      // A token the upstream no longer takes, though its clock said it was good: renewed once, and asked again. When
+      // another request renewed it meanwhile, the token it got is used, and not renewed once more.
       if (response.status === 401 && this.spec.refresh && account.refreshToken) {
         try {
-          account = await this.renew(account);
+          if (account.accessToken === used) account = await this.renew(account);
           response = await this.send(account, translated, { sessionId: ctx.sessionId, stream: isStreaming, modelId: upstreamModelId }, modelSpec);
         } catch (error) {
           if (!(error instanceof SignInGoneError)) console.warn(`[${this.id}] renewal after a 401 failed:`, String(error).slice(0, 200));
@@ -185,6 +202,10 @@ export class AccountProvider implements IProvider {
         this.pool.faulted(account.id);
         continue;
       }
+
+      // The Responses API says a failure inside a stream that began 200 (Grok's `response.failed`): read before the
+      // account is credited, as Codex reads it, and answered as its HTTP twin would be.
+      if (response.ok && this.spec.dialect === 'openai-responses') response = await this.readStreamFailure(response);
 
       if (response.ok) {
         this.pool.succeeded(account.id);
@@ -200,8 +221,16 @@ export class AccountProvider implements IProvider {
         continue;
       }
       // A limit, or a plan's credit spent (402): this account rests, the next one is asked.
+      // The plans behind these providers are the account's, not one model's: the whole account rests.
       if (response.status === 429 || response.status === 402 || this.spec.planSpent?.(response.status, text)) {
-        this.pool.cool(account.id, classified.modelScoped ? modelSpec.modelId : ACCOUNT_WIDE, retryAfterMs(response));
+        this.pool.cool(account.id, ACCOUNT_WIDE, retryAfterMs(response));
+        continue;
+      }
+      // A 403 that names no spent plan refuses this account (not entitled, blocked): it pays as a fatal error, and the
+      // next account is asked, as the custom providers, Copilot, Kiro and 9router treat one.
+      if (response.status === 403) {
+        console.warn(`[${this.id}] account ${account.id} refused (403)`);
+        this.pool.faulted(account.id, 'fatalError');
         continue;
       }
       if (classified.kind === 'model_unsupported') {
@@ -237,7 +266,9 @@ export class AccountProvider implements IProvider {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), modelSpec.timeoutMs ?? DEFAULT_TIMEOUT_MS);
     try {
-      if (this.spec.transport) return await this.spec.transport(account, structuredClone(body), { ...ctx, signal: controller.signal });
+      if (this.spec.transport) {
+        return await this.spec.transport(account, structuredClone(body), { ...ctx, signal: controller.signal, timeoutMs: modelSpec.timeoutMs ?? DEFAULT_TIMEOUT_MS });
+      }
       const call = this.spec.call!(account, structuredClone(body), ctx);
       return await fetch(call.url, {
         method: 'POST',
@@ -254,12 +285,40 @@ export class AccountProvider implements IProvider {
     }
   }
 
-  /** The account, its token renewed first when it ends within the provider's lead. */
+  /**
+   * The account, its token renewed first when it ends within the provider's lead. A renewal that fails for a moment
+   * (a 5xx, a timeout) leaves the token in use while it is still good, and is not tried again for a while, as 9router
+   * and Codex keep theirs; only a token past its end, or a sign-in gone, fails the account.
+   */
   private async fresh(account: KitAccount): Promise<KitAccount> {
     if (!this.spec.refresh || !account.refreshToken || !account.expiresAt) return account;
     const lead = this.spec.refreshLeadMs ?? 5 * 60 * 1000;
-    if (account.expiresAt - Date.now() > lead) return account;
-    return this.renew(account);
+    const now = Date.now();
+    if (account.expiresAt - now > lead) return account;
+    const stillGood = account.expiresAt > now;
+    if (stillGood && (this.renewalPaused.get(account.id) ?? 0) > now) return account;
+    try {
+      const renewed = await this.renew(account);
+      this.renewalPaused.delete(account.id);
+      return renewed;
+    } catch (error) {
+      if (error instanceof SignInGoneError || account.expiresAt <= Date.now()) throw error;
+      console.warn(`[${this.id}] renewal of ${account.id} failed for now; its token is used until it ends:`, String(error).slice(0, 200));
+      this.renewalPaused.set(account.id, Date.now() + RENEWAL_RETRY_MS);
+      return account;
+    }
+  }
+
+  /** A Responses stream that failed before it said anything, as the non-2xx answer it stands for; else the stream. */
+  private async readStreamFailure(response: Response): Promise<Response> {
+    const peek = await peekSseTransientError(response);
+    if (peek.failure || peek.matched) {
+      const code = peek.failure?.code;
+      const status = peek.failure ? streamFailureAnswer(code).status : 503;
+      const message = peek.failure?.message ?? peek.message ?? 'the upstream is overloaded';
+      return new Response(JSON.stringify({ error: { message, ...(code ? { code } : {}) } }), { status, headers: { 'Content-Type': 'application/json' } });
+    }
+    return peek.replacementBody ? new Response(peek.replacementBody, { status: response.status, headers: response.headers }) : response;
   }
 
   /**

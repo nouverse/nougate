@@ -145,11 +145,12 @@ describe('a request', () => {
     }
   });
 
-  test('refused with a 403 that names no balance is handed back, and the account does not rest', async () => {
+  test('refused with a 403 that names no balance refuses the account: it pays, but does not rest as at a spent plan', async () => {
     upstream.on((call) => (call.url === MESSAGES ? json({ error: { message: 'invalid token' } }, 403) : null));
     const provider = signedIn();
-    const response = await ask(provider, 'MiniMax-M3');
-    expect(response.status).toBe(403);
+    const before = provider.pool.get('42')!.healthScore;
+    expect(await ask(provider, 'MiniMax-M3').catch((error) => error)).toBeInstanceOf(ProviderUnavailableError);
+    expect(provider.pool.get('42')!.healthScore).toBeLessThan(before);
     expect(provider.pool.get('42')!.status).toBe('active');
   });
 });

@@ -173,6 +173,34 @@ describe('a request', () => {
   });
 });
 
+describe('a failure inside a stream that began 200', () => {
+  const failed = (code: string, message: string) =>
+    sse(
+      event({ type: 'response.created', response: { id: 'resp_1', status: 'in_progress' } }),
+      event({ type: 'response.failed', response: { id: 'resp_1', status: 'failed', error: { code, message } } }),
+    );
+
+  test('at a usage limit is read before the account is credited: it rests, and the next account answers', async () => {
+    upstream.on((call) => (call.url === `${PROXY}/responses` ? (call.headers.authorization === 'Bearer at-1' ? failed('usage_limit_reached', 'You have hit your limit') : answer()) : null));
+    const provider = signedIn();
+    provider.pool.get('user-1')!.healthScore = 100;
+    provider.pool.add({ id: 'user-2', providerId: 'grok', accessToken: 'at-2', expiresAt: Date.now() + 3_600_000 } as any);
+    provider.pool.get('user-2')!.healthScore = 50;
+    expect(await streamedText(await ask(provider, 'grok-build', { stream: true }))).toBe('Hello');
+    expect(provider.pool.get('user-1')!.status).toBe('cooldown');
+  });
+
+  test("of the request (a window exceeded) is handed back as the client's error, costing no account", async () => {
+    upstream.on((call) => (call.url === `${PROXY}/responses` ? failed('context_length_exceeded', 'Your input exceeds the context window') : null));
+    const provider = signedIn();
+    const before = provider.pool.get('user-1')!.healthScore;
+    const response = await ask(provider, 'grok-build', { stream: true });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('exceeds the context window');
+    expect(provider.pool.get('user-1')!.healthScore).toBe(before);
+  });
+});
+
 describe("the plan's use", () => {
   test('is read from the billing answer: the SuperGrok week, the on-demand credit, the monthly allowance', async () => {
     upstream.on((call) =>

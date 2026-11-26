@@ -42,9 +42,13 @@ function scoring() {
   }
 }
 
+/** How the next account is picked, as Kiro and Codex pick theirs: the healthiest, or each in turn. */
+const STRATEGIES = ['healthiest', 'round-robin'];
+
 export class AccountPool {
   private accounts: KitAccount[] = [];
-  private strategy = 'hybrid';
+  private strategy = 'healthiest';
+  private cursor = -1;
   private readonly writer: StateFileWriter<StoredPool>;
   private readonly file: string;
 
@@ -59,7 +63,7 @@ export class AccountPool {
       if (await file.exists()) {
         const stored = (await file.json()) as StoredPool;
         this.accounts = Array.isArray(stored.accounts) ? stored.accounts : [];
-        this.strategy = stored.strategy ?? 'hybrid';
+        this.strategy = STRATEGIES.includes(stored.strategy ?? '') ? stored.strategy! : 'healthiest';
       }
     } catch (error) {
       console.error(`[${this.providerId}] could not read its accounts:`, String(error).slice(0, 200));
@@ -79,6 +83,7 @@ export class AccountPool {
   }
 
   setStrategy(strategy: string): void {
+    if (!STRATEGIES.includes(strategy)) throw new Error(`Unknown strategy "${strategy}": use "healthiest" or "round-robin".`);
     this.strategy = strategy;
     this.save();
   }
@@ -148,6 +153,12 @@ export class AccountPool {
       }
       return this.coolingUntil(account, options.modelId) <= now;
     });
+    if (this.strategy === 'round-robin') {
+      const pool = capRotationPool(candidates);
+      if (pool.length === 0) return null;
+      this.cursor = (this.cursor + 1) % pool.length;
+      return pool[this.cursor];
+    }
     candidates.sort((a, b) => (b.healthScore - a.healthScore) || (a.lastUsed - b.lastUsed));
     return capRotationPool(candidates)[0] ?? null;
   }
@@ -186,11 +197,12 @@ export class AccountPool {
   }
 
   /** The upstream broke on this account: it pays a little, and is asked less. */
-  faulted(id: string): void {
+  /** A failure charged to the account; a refusal of the account itself (a 403) costs what a fatal error does. */
+  faulted(id: string, penalty: 'apiError' | 'fatalError' = 'apiError'): void {
     const account = this.get(id);
     if (!account) return;
     const { scoring: s } = scoring();
-    account.healthScore = Math.max(s.healthRange.min, account.healthScore + s.penalties.apiError);
+    account.healthScore = Math.max(s.healthRange.min, account.healthScore + s.penalties[penalty]);
     account.lastUsed = Date.now();
     account.consecutiveFailures = (account.consecutiveFailures ?? 0) + 1;
     this.save();

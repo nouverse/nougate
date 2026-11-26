@@ -42,13 +42,14 @@ function uuidV5(name: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** The `x-cursor-checksum` header: the time, scrambled as Cursor's client scrambles it, then the machine id. */
+/**
+ * The `x-cursor-checksum` header: the time, scrambled as 9router scrambles it, then the machine id. Byte for byte as
+ * 9router's JavaScript computes it, where `>> 40` and `>> 32` shift by 8 and by 0 (a shift's count is taken modulo 32),
+ * so its first two bytes repeat the last two: what 9router sends, and what Cursor has been taking from it.
+ */
 export function cursorChecksum(machineId: string, now = Date.now()): string {
   const stamp = Math.floor(now / 1_000_000);
-  const bytes = new Uint8Array([
-    Math.floor(stamp / 2 ** 40) & 0xff, Math.floor(stamp / 2 ** 32) & 0xff, (stamp >>> 24) & 0xff,
-    (stamp >>> 16) & 0xff, (stamp >>> 8) & 0xff, stamp & 0xff,
-  ]);
+  const bytes = new Uint8Array([(stamp >> 8) & 0xff, stamp & 0xff, (stamp >> 24) & 0xff, (stamp >> 16) & 0xff, (stamp >> 8) & 0xff, stamp & 0xff]);
   let key = 165;
   for (let i = 0; i < bytes.length; i++) {
     bytes[i] = ((bytes[i] ^ key) + (i % 256)) & 0xff;
@@ -129,7 +130,7 @@ export function cursorSpec(agentEndpoint = AGENT_ENDPOINT): AccountProviderSpec 
     dialect: 'openai',
 
     transport(account, body, ctx) {
-      return askCursor({ url: `${agentEndpoint}${AGENT_RUN_PATH}`, headers: cursorHeaders(account.accessToken), body, model: ctx.modelId, stream: ctx.stream, signal: ctx.signal });
+      return askCursor({ url: `${agentEndpoint}${AGENT_RUN_PATH}`, headers: cursorHeaders(account.accessToken), body, model: ctx.modelId, stream: ctx.stream, signal: ctx.signal, idleMs: ctx.timeoutMs });
     },
 
     // 9router's list (`open-sse/providers/registry/cursor.js`), but its "default", which it resolves through a model

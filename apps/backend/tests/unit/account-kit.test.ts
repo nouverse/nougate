@@ -13,7 +13,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:te
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadProxyConfig } from '@/config/manager';
+import { getProxyConfig, loadProxyConfig } from '@/config/manager';
 import { AccountProvider } from '@/core/account-provider/provider';
 import { deviceTokenAnswer, postForm, refreshGrant } from '@/core/account-provider/oauth';
 import type { AccountProviderSpec } from '@/core/account-provider/types';
@@ -72,9 +72,9 @@ function spec(): AccountProviderSpec {
   };
 }
 
-function provider() {
+function provider(extra: Partial<AccountProviderSpec> = {}) {
   refreshes = 0;
-  return new AccountProvider(spec(), join(dir, 'accounts.json'));
+  return new AccountProvider({ ...spec(), ...extra }, join(dir, 'accounts.json'));
 }
 
 function account(p: AccountProvider, id: string, token: string, more: Record<string, unknown> = {}, health?: number) {
@@ -221,5 +221,80 @@ describe('a refusal', () => {
 
   test('with no account signed in is said as that: a credential to add', async () => {
     await expect(ask(provider(), 'm1')).rejects.toBeInstanceOf(NoAccountError);
+  });
+});
+
+describe('a renewal', () => {
+  test('that fails for a moment leaves the still-good token in use, and is not tried again at once', async () => {
+    upstream.on((call) => (call.url === 'https://auth.test/token' ? json({ error: 'temporarily_unavailable' }, 503) : null));
+    upstream.on((call) => (call.url === 'https://api.test/chat' ? chat(bearer(call)) : null));
+    const p = provider();
+    account(p, 'a', 'at-still-good', { refreshToken: 'rt', expiresAt: Date.now() + 30_000 });
+    expect(await answered(await ask(p, 'm1'))).toBe('Bearer at-still-good');
+    expect(await answered(await ask(p, 'm1'))).toBe('Bearer at-still-good');
+    expect(refreshes).toBe(1);
+    expect(p.pool.get('a')!.status).toBe('active');
+  });
+
+  test('after a 401 is not made when another request already renewed the token: the new one is used', async () => {
+    const p = provider();
+    account(p, 'a', 'at-old', { refreshToken: 'rt', expiresAt: Date.now() + 3_000_000 });
+    upstream.on((call) => {
+      if (call.url !== 'https://api.test/chat') return null;
+      if (bearer(call) === 'Bearer at-renewed') return chat('ok');
+      // Another request renewed the token while this one was out with the old one.
+      p.pool.get('a')!.accessToken = 'at-renewed';
+      return json({ error: 'expired' }, 401);
+    });
+    expect(await answered(await ask(p, 'm1'))).toBe('ok');
+    expect(refreshes).toBe(0);
+  });
+});
+
+describe('a refusal of the account', () => {
+  test('(a 403 naming no spent plan) costs it as a fatal error, and the next account is asked', async () => {
+    upstream.on((call) => (call.url === 'https://api.test/chat' ? (bearer(call) === 'Bearer blocked' ? json({ error: 'forbidden' }, 403) : chat('next')) : null));
+    const p = provider();
+    account(p, 'blocked', 'blocked', {}, 100);
+    account(p, 'next', 'next-token', {}, 40);
+    expect(await answered(await ask(p, 'm1'))).toBe('next');
+    expect(p.pool.get('blocked')!.healthScore).toBe(100 + getProxyConfig().scoring.penalties.fatalError);
+  });
+
+  test('at a limit rests the whole account: its plan is the account\'s, not one model\'s', async () => {
+    upstream.on((call) => (call.url === 'https://api.test/chat' ? json({ error: { message: 'rate limit' } }, 429) : null));
+    const p = provider({ models: [{ id: 'm1' }, { id: 'm2' }] });
+    account(p, 'a', 't');
+    await ask(p, 'm1').catch(() => null);
+    expect(p.pool.coolingUntil(p.pool.get('a')!, 'm2')).toBeGreaterThan(Date.now());
+    expect(p.pool.best({ modelId: 'm2' })).toBeNull();
+  });
+});
+
+describe('the rotation strategy', () => {
+  test('is applied: round-robin takes each account in turn, healthiest the healthiest; another is refused', () => {
+    const p = provider();
+    account(p, 'a', 'ta', {}, 100);
+    account(p, 'b', 'tb', {}, 50);
+    expect([p.pool.best()!.id, p.pool.best()!.id]).toEqual(['a', 'a']);
+    p.pool.setStrategy('round-robin');
+    expect([p.pool.best()!.id, p.pool.best()!.id, p.pool.best()!.id]).toEqual(['a', 'b', 'a']);
+    expect(() => p.pool.setStrategy('hybrid')).toThrow('Unknown strategy');
+  });
+});
+
+describe('a model the provider does not list', () => {
+  test('is sent with a default spec where validation is bypassed, as a custom provider sends one', () => {
+    const p = provider();
+    const config = getProxyConfig();
+    const before = config.bypassModelValidation;
+    try {
+      config.bypassModelValidation = false;
+      expect(p.getModelRegistry().getSpec('m-new')).toBeNull();
+      config.bypassModelValidation = true;
+      expect(p.getModelRegistry().getSpec('m-new')).toMatchObject({ modelId: 'm-new', upstreamModelId: 'm-new' });
+    } finally {
+      config.bypassModelValidation = before;
+    }
   });
 });

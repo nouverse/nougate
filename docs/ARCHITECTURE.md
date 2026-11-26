@@ -549,10 +549,15 @@ it and keep their own code. The spec says only what differs between services:
 | `quotas?(account)` | What of the plan is left, in `IProviderQuota`'s shape (`core/account-provider/quota.ts`) |
 
 The kit does the rest, the same way for each: the pool, its health scores and cooldowns (§5),
-a token renewed before its end and one renewal at a time per account (MiniMax spends a refresh
-token on use), a 401 renewed and asked once more, a 429, a 402 or a spent plan resting the
-account and the next one asked, a model one account lacks asked of the next, a request's own
-4xx handed back costing no account anything, the dashboard's device-code screen, a pasted
+picked the healthiest first or each in turn (the provider's strategy), a token renewed before its
+end and one renewal at a time per account (MiniMax spends a refresh token on use), a renewal that
+fails for a moment leaving the still-good token in use and tried again 30 s later, a 401 renewed
+and asked once more (unless another request renewed the token meanwhile), a 429, a 402 or a
+spent plan resting the whole account and the next one asked, a 403 costing the account as a fatal
+error and the next one asked, a Responses stream failing inside its 200 read before the account
+is credited, a model one account lacks asked of the next, a model the provider does not list sent
+with a default spec where validation is bypassed, a request's own 4xx handed back costing no
+account anything, the dashboard's device-code screen, a pasted
 token, the use read on the Quota tab, and, for a token that ends and cannot be renewed (its
 end read from its own claims where the sign-in states none), "Sign-in ends in …" on that tab. `core/account-provider/oauth.ts` holds the OAuth
 pieces they share (a form POST, RFC 8628's answers, the refresh grant, PKCE, a JWT's claims).

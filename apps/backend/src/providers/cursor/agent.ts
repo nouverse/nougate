@@ -6,14 +6,17 @@
  * the client things along the way, which are answered as 9router answers them — the client's context (nothing beyond
  * the tools already sent), a blob of the conversation the client is meant to keep (acknowledged, nothing kept), an IDE
  * tool it does not have (refused, so the model goes on with the tools it was given). A tool the client declared,
- * called by the model, ends the turn as an OpenAI tool call. The system prompt is folded into the person's message,
- * as a custom one makes the server answer with an empty turn.
+ * called by the model, ends the turn as an OpenAI tool call. The conversation is first put as 9router puts it
+ * (`cursorMessages`): system messages and tool results become the person's, as a custom system prompt makes the server
+ * answer with an empty turn.
  *
  * Read past 9router: the Connect end-of-stream message, where a stream's error is said, so a refusal (an expired
- * token, a spent plan) comes back with the HTTP status Connect maps its code to, before anything is streamed.
+ * token, a spent plan) comes back with the HTTP status Connect maps its code to, before anything is streamed; and a
+ * stream that ends with neither that message nor the turn's end is the upstream failing, never a finished answer.
  */
 
 import http2 from 'node:http2';
+import { UnsupportedContentPartError } from '@/core/upstream-errors';
 import { bytesField, bytesOf, decode, decodeValue, encodeValue, frame, intField, message, readFrames, textOf, type Fields } from './protobuf';
 
 export const AGENT_RUN_PATH = '/agent.v1.AgentService/Run';
@@ -24,6 +27,64 @@ const textOfContent = (content: unknown): string =>
     : Array.isArray(content)
       ? content.filter((part: any) => part?.type === 'text' && typeof part.text === 'string').map((part: any) => part.text).join('\n')
       : '';
+
+function toolResultBlock(name: string, id: string, result: string): string {
+  const xml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // Control characters in a tool's output make the upstream refuse the request.
+  const clean = result.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+  return ['<tool_result>', `<tool_name>${xml(name || 'tool')}</tool_name>`, `<tool_call_id>${xml(id)}</tool_call_id>`, `<result>${xml(clean)}</result>`, '</tool_result>'].join('\n');
+}
+
+/**
+ * The conversation as 9router hands it to Cursor (`open-sse/translator/request/openai-to-cursor.js`): a system message
+ * becomes the person's, marked as instructions; a tool's result becomes the person's message holding a
+ * `<tool_result>` block, named by the call it answers (an OpenAI `tool` message, or an Anthropic `tool_result` block);
+ * an assistant's tool calls stay on it. A picture is refused by name: this stream is not sent one.
+ */
+export function cursorMessages(messages: any[]): any[] {
+  const toolNames = new Map<string, string>();
+  for (const entry of messages) {
+    if (entry?.role !== 'assistant') continue;
+    for (const call of entry.tool_calls ?? []) if (call?.id) toolNames.set(String(call.id).split('\n')[0], call.function?.name || 'tool');
+    if (Array.isArray(entry.content)) for (const part of entry.content) if (part?.type === 'tool_use' && part.id) toolNames.set(String(part.id), part.name || 'tool');
+  }
+  const nameOf = (id: string) => toolNames.get(id) ?? toolNames.get(id.split('\n')[0]) ?? 'tool';
+  const out: any[] = [];
+  for (const entry of messages) {
+    if (Array.isArray(entry?.content) && entry.content.some((part: any) => part?.type === 'image_url' || part?.type === 'image')) {
+      throw new UnsupportedContentPartError('image', 'cursor');
+    }
+    if (entry?.role === 'system') {
+      out.push({ role: 'user', content: `[System Instructions]\n${textOfContent(entry.content)}` });
+    } else if (entry?.role === 'tool') {
+      const id = String(entry.tool_call_id ?? '');
+      out.push({ role: 'user', content: toolResultBlock(entry.name || nameOf(id), id, textOfContent(entry.content)) });
+    } else if (entry?.role === 'user' && Array.isArray(entry.content)) {
+      const parts = entry.content.flatMap((part: any) =>
+        part?.type === 'text' && typeof part.text === 'string'
+          ? [part.text]
+          : part?.type === 'tool_result'
+            ? [toolResultBlock(nameOf(String(part.tool_use_id ?? '')), String(part.tool_use_id ?? ''), textOfContent(part.content))]
+            : [],
+      );
+      const joined = parts.filter(Boolean).join('\n');
+      if (joined) out.push({ role: 'user', content: joined });
+    } else if (entry?.role === 'assistant') {
+      const content = textOfContent(entry.content);
+      const calls = entry.tool_calls?.length
+        ? entry.tool_calls.map(({ index: _index, ...call }: any) => call)
+        : Array.isArray(entry.content)
+          ? entry.content.filter((part: any) => part?.type === 'tool_use' && part.id).map((part: any) => ({ id: part.id, type: 'function', function: { name: part.name || 'tool', arguments: JSON.stringify(part.input ?? {}) } }))
+          : [];
+      if (calls.length) out.push({ role: 'assistant', content, tool_calls: calls });
+      else if (content) out.push({ role: 'assistant', content });
+    } else if (entry?.role === 'user') {
+      const content = textOfContent(entry.content);
+      if (content) out.push({ role: 'user', content });
+    }
+  }
+  return out;
+}
 
 /** A message before the current one, as `ConversationHistoryMessage`; tool calls and results said in its text. */
 function historyEntry(entry: any): Uint8Array | null {
@@ -117,9 +178,17 @@ interface Session {
   close(): void;
 }
 
-/** One HTTP/2 stream both ways, as Node's fetch cannot hold one open in both directions. */
-function openSession(url: URL, headers: Record<string, string>, signal: AbortSignal): Session {
+/**
+ * One HTTP/2 stream both ways, as Node's fetch cannot hold one open in both directions. The caller's signal bounds the
+ * wait for the answer's headers; once they come, the stream ends only when nothing at all arrives for `idleMs`, so a
+ * model that thinks for minutes, its thinking streaming, is not cut off mid-thought.
+ */
+function openSession(url: URL, headers: Record<string, string>, signal: AbortSignal, idleMs: number): Session {
   const client = http2.connect(url.origin);
+  let settleStatus: { resolve: (status: number) => void; reject: (error: Error) => void } | undefined;
+  const status = new Promise<number>((resolve, reject) => (settleStatus = { resolve, reject }));
+  status.catch(() => {});
+  let idle: ReturnType<typeof setTimeout> | undefined;
   const queue: Uint8Array[] = [];
   let waiting: ((chunk: Uint8Array | null) => void) | null = null;
   let ended = false;
@@ -133,17 +202,32 @@ function openSession(url: URL, headers: Record<string, string>, signal: AbortSig
     if (failure) return;
     failure = error;
     ended = true;
+    clearTimeout(idle);
+    settleStatus?.reject(error);
     wake(null);
+  };
+  const stillAlive = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => {
+      fail(new Error(`Cursor sent nothing for ${Math.round(idleMs / 1000)} s.`));
+      close();
+    }, idleMs);
   };
   client.on('error', fail);
   const request = client.request({ ':method': 'POST', ':path': url.pathname, ...headers });
   request.on('error', fail);
-  request.on('data', (chunk: Buffer) => (waiting ? wake(new Uint8Array(chunk)) : queue.push(new Uint8Array(chunk))));
+  request.on('data', (chunk: Buffer) => {
+    stillAlive();
+    if (waiting) wake(new Uint8Array(chunk));
+    else queue.push(new Uint8Array(chunk));
+  });
   request.on('end', () => {
     ended = true;
+    clearTimeout(idle);
     wake(null);
   });
   const close = () => {
+    clearTimeout(idle);
     try {
       request.destroy();
     } catch {}
@@ -157,12 +241,12 @@ function openSession(url: URL, headers: Record<string, string>, signal: AbortSig
   };
   if (signal.aborted) onAbort();
   else signal.addEventListener('abort', onAbort, { once: true });
-  const status = new Promise<number>((resolve, reject) => {
-    request.once('response', (answer) => resolve(Number(answer[':status'] ?? 0)));
-    request.once('error', reject);
-    client.once('error', reject);
+  request.once('response', (answer) => {
+    // The caller's deadline was for the answer to begin; from here the idle deadline keeps the stream.
+    signal.removeEventListener('abort', onAbort);
+    stillAlive();
+    settleStatus?.resolve(Number(answer[':status'] ?? 0));
   });
-  status.catch(() => {});
   return {
     status,
     write: (bytes) => {
@@ -194,7 +278,11 @@ async function* turn(session: Session): AsyncGenerator<TurnEvent> {
   };
   for (;;) {
     const chunk = await session.read();
-    if (chunk === null) break;
+    // Ended with neither the turn's end nor Connect's: the stream was cut, and the upstream failed.
+    if (chunk === null) {
+      yield { type: 'error', message: "Cursor's stream ended before the turn did.", code: 'unavailable' };
+      return;
+    }
     const joined = new Uint8Array(pending.length + chunk.length);
     joined.set(pending);
     joined.set(chunk, pending.length);
@@ -257,7 +345,6 @@ async function* turn(session: Session): AsyncGenerator<TurnEvent> {
       }
     }
   }
-  yield* finish();
 }
 
 /** The HTTP status Connect gives each of its error codes (connectrpc.com/docs/protocol#error-codes). */
@@ -277,9 +364,10 @@ const chunk = (model: string, id: string, delta: Record<string, unknown>, finish
  * A turn asked of Cursor, answered as Chat Completions would be: a refusal before any word as its HTTP status, then
  * the stream or the whole answer.
  */
-export async function askCursor(options: { url: string; headers: Record<string, string>; body: any; model: string; stream: boolean; signal: AbortSignal }): Promise<Response> {
-  const session = openSession(new URL(options.url), options.headers, options.signal);
-  session.write(runFrame(options.body?.messages ?? [], options.model, options.body?.tools ?? [], options.body?.reasoning_effort ?? options.body?.reasoning?.effort));
+export async function askCursor(options: { url: string; headers: Record<string, string>; body: any; model: string; stream: boolean; signal: AbortSignal; idleMs: number }): Promise<Response> {
+  const messages = cursorMessages(options.body?.messages ?? []);
+  const session = openSession(new URL(options.url), options.headers, options.signal, options.idleMs);
+  session.write(runFrame(messages, options.model, options.body?.tools ?? [], options.body?.reasoning_effort ?? options.body?.reasoning?.effort));
 
   let status: number;
   try {

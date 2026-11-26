@@ -113,7 +113,7 @@ export interface AccountProviderSpec {
    * the dialect's own HTTP answer would be, its status included, so the kit reads a refusal the same way. A spec has
    * this or `call`.
    */
-  transport?(account: KitAccount, body: any, ctx: CallContext & { signal: AbortSignal }): Promise<Response>;
+  transport?(account: KitAccount, body: any, ctx: CallContext & { signal: AbortSignal; timeoutMs: number }): Promise<Response>;
   /**
    * A refusal the service words as its plan spent, under a status other than 429 or 402 (MiniMax sends some as 403):
    * the account rests and the next is asked, as at a 429.
