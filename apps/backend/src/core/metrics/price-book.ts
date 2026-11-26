@@ -47,6 +47,11 @@ const PRICE_BOOK: PriceEntry[] = [
   { pattern: /deepseek/, input: 0.27, output: 1.1 },
   { pattern: /qwen/, input: 0.4, output: 1.2 },
   { pattern: /llama/, input: 0.2, output: 0.6 },
+  // xAI's models page (docs.x.ai/docs/models), read 2026-11-27: Grok 4.7 shown at $2 / $6 per MTok, and the page's
+  // model table gives 4.5 (whose alias is grok-build-latest, Grok Build's model), 4.6 and 4.7 the same rate, 4.3 and
+  // 4.20 $1.25 / $2.50. Before the family's older rate, which would otherwise price them.
+  { pattern: /grok-4\.[567]|grok-build/, input: 2, output: 6 },
+  { pattern: /grok-4\.(3|20)/, input: 1.25, output: 2.5 },
   { pattern: /grok/, input: 3, output: 15 },
 ];
 

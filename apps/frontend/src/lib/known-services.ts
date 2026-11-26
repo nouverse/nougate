@@ -76,13 +76,22 @@ export const KNOWN_SERVICES: KnownService[] = [
     note: 'Charged per use, from the balance you top up there.',
   },
   {
+    id: 'xai',
+    displayName: 'xAI',
+    baseUrl: 'https://api.x.ai/v1',
+    apiStyle: 'openai',
+    keyUrl: 'https://console.x.ai',
+    cost: 'per-use',
+    note: 'Charged per use, from credits you add there. A SuperGrok or X Premium+ subscription does not cover it: sign one in as Grok instead.',
+  },
+  {
     id: 'zai',
     displayName: 'Z.ai',
     baseUrl: 'https://api.z.ai/api/paas/v4',
     apiStyle: 'openai',
     keyUrl: 'https://z.ai/manage-apikey/apikey-list',
     cost: 'per-use',
-    note: 'Charged per use, from your balance there. Its GLM Coding Plan is for the coding tools Z.ai lists, and does not cover use from here.',
+    note: 'Charged per use, from your balance there. Its GLM Coding Plan does not cover use from here by key: sign the plan in as GLM Coding Plan instead.',
   },
   {
     id: 'opencode-zen',

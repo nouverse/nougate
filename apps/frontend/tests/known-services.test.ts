@@ -14,7 +14,7 @@ const PROVIDER_ID = /^[a-z][a-z0-9_-]*$/;
 
 describe('the known services', () => {
   test('are the ones a person is likely to mean, in this order', () => {
-    expect(KNOWN_SERVICES.map((service) => service.displayName)).toEqual(['OpenAI', 'Anthropic', 'Google Gemini', 'DeepSeek', 'Z.ai', 'OpenCode Zen', 'OpenCode Go', 'Command Code']);
+    expect(KNOWN_SERVICES.map((service) => service.displayName)).toEqual(['OpenAI', 'Anthropic', 'Google Gemini', 'DeepSeek', 'xAI', 'Z.ai', 'OpenCode Zen', 'OpenCode Go', 'Command Code']);
   });
 
   test('each holds what the form needs, in the form the backend takes', () => {
@@ -39,6 +39,7 @@ describe('the known services', () => {
       anthropic: ['anthropic', 'https://api.anthropic.com/v1', 'https://platform.claude.com/settings/keys'],
       gemini: ['openai', 'https://generativelanguage.googleapis.com/v1beta/openai', 'https://aistudio.google.com/apikey'],
       deepseek: ['openai', 'https://api.deepseek.com/v1', 'https://platform.deepseek.com/api_keys'],
+      xai: ['openai', 'https://api.x.ai/v1', 'https://console.x.ai'],
       zai: ['openai', 'https://api.z.ai/api/paas/v4', 'https://z.ai/manage-apikey/apikey-list'],
       'opencode-zen': ['openai', 'https://opencode.ai/inference/openai/v1', 'https://opencode.ai/console'],
       'opencode-go': ['openai', 'https://opencode.ai/inference/go/openai/v1', 'https://opencode.ai/console'],
@@ -69,6 +70,7 @@ describe('the known services', () => {
     expect(note.openai).toContain('A ChatGPT subscription does not cover it');
     expect(note.anthropic).toContain('apart from a Claude subscription');
     expect(note.zai).toContain('does not cover use from here');
+    expect(note.xai).toContain('A SuperGrok or X Premium+ subscription does not cover it');
   });
 
   test('a service that needs more than a key says what: the one here that asks for a header', () => {
