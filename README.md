@@ -114,10 +114,9 @@ code and tests have the real services answer. Their model lists are 9router's, w
 where the other providers ask their upstream: none of the four has a model list Nougate knows
 how to read yet.
 
-**Signing in a subscription here is at your own risk.** A subscription signed in outside its
-own client may break its maker's terms, and the maker may close the account; Google disabled
-one of Nougate's Antigravity accounts on 2026-11-25. A private protocol can change any day and
-stop the provider until it is followed. Each account put in is its owner's to risk.
+**Signing in a subscription here is at your own risk.** A plan signed in outside its own tool
+may break its maker's terms, and the maker may close the account. A private protocol can change
+any day and stop the provider until it is followed. Each account is its owner's to risk.
 
 **A provider's models are the ones its upstream lists.** No model id is written into Nougate: each
 provider asks its upstream which models it offers — every account, at start, after an account is
