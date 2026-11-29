@@ -47,6 +47,11 @@ export interface AntigravityAccount {
   // Device fingerprint (persistent per account)
   fingerprint?: DeviceFingerprint;
 
+  /**
+   * Google's own words for why it closed the account, kept while the account rests for it: shown on its card, and
+   * said to a client when no other account is left. Gone at its next answer, or at a reset.
+   */
+  closedWhy?: string;
   challenge?: {
     type: string;
     url: string;

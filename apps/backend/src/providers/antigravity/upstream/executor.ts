@@ -11,6 +11,8 @@ import {
   getBestAccount,
   cooldownScope,
   markCooldown,
+  restClosedAccount,
+  closedPool,
   updateAccountUsage,
 } from "@/providers/antigravity/auth/manager";
 import type { AntigravityAccount } from "@/providers/antigravity/auth/types";
@@ -87,6 +89,11 @@ export interface ExhaustionInput {
   lastStatus: number;
   /** Human countdown to the next quota reset, when known. */
   resetTime: string | null;
+  /**
+   * Accounts Google answered as closed, with its words: those asked in this request, or, when none could be asked at
+   * all, the whole pool resting for it.
+   */
+  closed?: { count: number; why: string };
 }
 
 /**
@@ -99,6 +106,23 @@ export interface ExhaustionInput {
  */
 export function summarizeExhaustion(input: ExhaustionInput): { status: number; body: unknown } {
   const { attemptLogs } = input;
+
+  // Every account that answered is one Google has closed, or none could be asked because all of them are. No window
+  // brings one back, and a quota answer had the client wait for it: Google's own words say what its owner has to do.
+  if (input.closed && input.closed.count >= input.attemptCount) {
+    const which = input.closed.count === 1 ? "the account" : `all ${input.closed.count} accounts`;
+    return {
+      status: 403,
+      body: {
+        error: {
+          message: `Google has closed ${which} this could be asked on: ${input.closed.why}`,
+          type: "access_denied",
+          code: "account_disabled",
+          attempts: attemptLogs,
+        },
+      },
+    };
+  }
 
   // Nobody has the model: every account asked said so. Rotating further would
   // not help, and a quota message sends the operator hunting for a limit that
@@ -294,6 +318,8 @@ export class AntigravityExecutor {
     let originAccountEmail = "";
     let systemicErrorCount = 0;
     let unsupportedCount = 0;
+    let closedCount = 0;
+    let closedWhy = "";
     const triedEmails: string[] = [];
     const attemptLogs: Array<{ email: string; status: number; reason: string }> = [];
 
@@ -448,6 +474,17 @@ export class AntigravityExecutor {
               unsupportedCount++;
               await updateAccountUsage(account.email, false, modelId, pool, options.clientId, status);
               triedEmails.push(account.email);
+              continue;
+            }
+
+            if (parsedError.isAccountClosed) {
+              // Google closed the account, not the request: it rests and the next one is asked. Answered as the
+              // request's own refusal, one closed account in a pool failed every request that reached it.
+              console.log(`[Auth] ${account.email} is closed by Google (${parsedError.reason}), trying another account.`);
+              restClosedAccount(account.email, pool, parsedError.message);
+              closedCount++;
+              closedWhy = parsedError.message ?? closedWhy;
+              await updateAccountUsage(account.email, false, modelId, pool, options.clientId, status);
               continue;
             }
 
@@ -632,6 +669,7 @@ export class AntigravityExecutor {
       systemicErrorCount,
       lastStatus,
       resetTime: getEarliestReset(useCliPool ? "cli" : "sandbox"),
+      closed: closedCount > 0 ? { count: closedCount, why: closedWhy || "Google has disabled this account." } : attemptLogs.length === 0 ? closedPool(pool) ?? undefined : undefined,
     });
 
     return {

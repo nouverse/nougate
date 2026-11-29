@@ -25,6 +25,8 @@ export function parseGoogleError(body: string): {
   isQuotaExhausted: boolean;
   isChallengeRequired: boolean;
   isModelUnsupported: boolean;
+  /** Google has closed the account itself: nothing about the request, so another account may serve it. */
+  isAccountClosed: boolean;
   status: number;
   message?: string;
 } {
@@ -33,6 +35,7 @@ export function parseGoogleError(body: string): {
   let isQuotaExhausted = false;
   let isChallengeRequired = false;
   let isModelUnsupported = false;
+  let isAccountClosed = false;
   let status = 500;
   let message: string | undefined;
 
@@ -77,6 +80,14 @@ export function parseGoogleError(body: string): {
             if (detail.metadata?.validation_url) validationUrl = detail.metadata.validation_url;
           }
 
+          // "This service has been disabled in this account for violation of Terms of Service", with an appeal
+          // for its owner to send: the account is closed, whatever was asked of it.
+          if (detail.reason === "TOS_VIOLATION") {
+            isAccountClosed = true;
+            reason = "account_disabled";
+            status = 403;
+          }
+
           if (detail.reason === "RATE_LIMIT_EXCEEDED") {
             isQuotaExhausted = true;
             reason = "quota_exhausted";
@@ -93,5 +104,5 @@ export function parseGoogleError(body: string): {
     }
   }
 
-  return { reason, validationUrl, isQuotaExhausted, isChallengeRequired, isModelUnsupported, status, message };
+  return { reason, validationUrl, isQuotaExhausted, isChallengeRequired, isModelUnsupported, isAccountClosed, status, message };
 }

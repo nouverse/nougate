@@ -225,6 +225,32 @@ export function markCooldown(
   adminEventBus.emit("cooldown", { cooldowns: Object.fromEntries(cooldownMap) });
 }
 
+/** How long an account Google closed rests before it is asked again. */
+const CLOSED_REST = "1h";
+
+/**
+ * Google closed this account: it rests, the whole of it, and keeps Google's words for why.
+ *
+ * Asked again when the rest ends, so an appeal Google grants needs nothing done here: its next answer takes the words
+ * off. Not flagged for good as a validation is: nothing here would tell the account's owner it had been taken out.
+ */
+export function restClosedAccount(email: string, pool: "cli" | "sandbox", why: string | undefined): void {
+  const account = accounts.find(a => a.email === email);
+  if (account) account.closedWhy = why?.trim() || "Google has disabled this account.";
+  markCooldown(email, pool, ACCOUNT_WIDE, CLOSED_REST, 'auth');
+}
+
+/**
+ * Google's words, when every account that could be asked rests because Google closed it: what a client is told in
+ * place of a quota window that would bring nothing back. Null while any account is left to ask, or none is held.
+ */
+export function closedPool(pool: "cli" | "sandbox", now: number = Date.now()): { count: number; why: string } | null {
+  const held = accounts.filter(a => a.refreshToken && !a.challenge);
+  if (held.length === 0) return null;
+  const closed = held.filter(a => a.closedWhy && (a.cooldowns?.[`${pool}|${ACCOUNT_WIDE}`] ?? 0) > now);
+  return closed.length === held.length ? { count: closed.length, why: closed[0].closedWhy! } : null;
+}
+
 export function clearCooldown(email: string, pool: string, scope: string) {
   const key = `${email}|${pool}|${scope}`;
   if (cooldownMap.has(key)) {
@@ -512,6 +538,8 @@ export async function updateAccountUsage(email: string, success: boolean, model?
   if (!account) return;
   if (success && clientId) clientStickyMap.set(clientId, email);
   if (success && pool && model) clearCooldown(email, pool, cooldownScope(model));
+  // It answered: whatever Google closed it for is over.
+  if (success) delete account.closedWhy;
   account.lastUsed = Date.now();
   const delta = success ? 2 : (status === 403 ? -50 : -10);
   account.healthScore = Math.max(0, Math.min(100, account.healthScore + delta));
@@ -622,6 +650,7 @@ export async function resetAccount(email: string) {
     account.capabilities = {};
     account.capabilityFlaggedAt = {};
     delete account.challenge;
+    delete account.closedWhy;
     const keysToDelete = [];
     for (const [key] of cooldownMap) {
       if (key.startsWith(email + "|")) keysToDelete.push(key);

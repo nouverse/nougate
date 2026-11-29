@@ -21,6 +21,8 @@ export interface IAccount {
   cooldowns?: Record<string, number | string>;
   tokenUsage?: number;
   challenge?: any;
+  /** Why its maker closed the account, in the maker's words, while it rests for it. */
+  closedWhy?: string;
   consecutiveFailures?: number;
   modelScores?: Record<string, number>;
 }

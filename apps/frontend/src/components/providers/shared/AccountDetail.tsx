@@ -13,6 +13,14 @@ export function AccountDetail({ account }: Props) {
 
   return (
     <div className="p-4 bg-base-300/40 rounded-lg space-y-4 text-xs">
+      {account.closedWhy && (
+        <div role="alert" className="alert alert-error text-xs py-2">
+          <span>
+            <span className="font-semibold">Closed by its provider.</span> {account.closedWhy} Requests go to your other
+            accounts meanwhile, and this one is asked again when its cooldown ends.
+          </span>
+        </div>
+      )}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div>
           <span className="block text-base-content/40 font-semibold mb-1">PROJECT ID</span>

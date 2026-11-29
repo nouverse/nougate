@@ -555,6 +555,7 @@ export class AntigravityProvider implements IProvider {
       cooldowns: account.cooldowns,
       tokenUsage: account.tokenUsage,
       challenge: account.challenge,
+      closedWhy: account.closedWhy,
       consecutiveFailures: account.consecutiveFailures,
       modelScores: account.modelScores,
     };

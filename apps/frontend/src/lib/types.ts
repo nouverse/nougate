@@ -268,6 +268,8 @@ export interface Account {
   cooldowns?: Record<string, number | string>;
   modelScores?: Record<string, number>;
   challenge?: string;
+  /** Why its maker closed the account, in the maker's words, while it rests for it. */
+  closedWhy?: string;
   quota?: any[];
 }
 
