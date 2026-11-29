@@ -7,10 +7,15 @@
  * left the client is told in Google's words, not sent to wait for a quota window.
  *
  * The body below is Google's, as a closed account was answered, with nothing of the account in it. The accounts are
- * fakes held in the manager's memory; nothing here asks Google and nothing is saved.
+ * fakes held in the manager's memory; nothing here asks Google and nothing is saved by this process. The request
+ * loop's own step saves the accounts file, so it runs in a process of its own with a scratch one
+ * (`fixtures/closed-account-run.ts`).
  */
 
 import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import type { AntigravityAccount } from '@/providers/antigravity/auth/types';
 
 const manager = await import('@/providers/antigravity/auth/manager');
@@ -125,4 +130,44 @@ describe('a pool whose every account rests because Google closed it', () => {
     before = hold();
     expect(manager.closedPool('sandbox', NOW)).toBeNull();
   });
+});
+
+describe('the request loop, on a stand-in for Google', () => {
+  test('rests the closed account and asks the next; alone, it answers in Google\'s words, asked once', async () => {
+    const scratch = mkdtempSync(join(tmpdir(), 'nougate-closed-account-'));
+    try {
+      const child = Bun.spawn(['bun', 'run', join(import.meta.dir, 'fixtures', 'closed-account-run.ts')], {
+        cwd: join(import.meta.dir, '..', '..'),
+        env: { ...process.env, NOUGATE_HOME: scratch, ACCOUNTS_FILE: join(scratch, 'accounts.json'), CLOSED_BODY },
+        stdout: 'pipe',
+        stderr: 'pipe',
+      });
+      const out = await new Response(child.stdout).text();
+      const line = out.split('\n').find((one) => one.startsWith('RESULT '));
+      if (!line) throw new Error(`the run printed no result (exit ${await child.exited}): ${(await new Response(child.stderr).text()).slice(-600)}`);
+      const seen = JSON.parse(line.slice('RESULT '.length));
+
+      // Beside another account: the closed one is asked, then the next, and the client has its answer.
+      expect(seen.besideAnother.asked).toEqual(['closed@test.invalid', 'open@test.invalid']);
+      expect(seen.besideAnother.status).toBe(200);
+      expect(seen.besideAnother.body).toContain('open@test.invalid');
+      // It rests about an hour, with Google's words kept for its card.
+      expect(seen.rests.why).toBe(GOOGLE_WORDS);
+      expect(seen.rests.until).toBeGreaterThan(55 * 60_000);
+      expect(seen.rests.until).toBeLessThanOrEqual(HOUR);
+      // While it rests, it is not asked at all.
+      expect(seen.whileItRests.asked).toEqual(['open@test.invalid']);
+      expect(seen.whileItRests.status).toBe(200);
+      // Alone: asked once, not once per attempt, and the answer is Google's words.
+      expect(seen.alone.asked).toEqual(['closed@test.invalid']);
+      expect(seen.alone.status).toBe(403);
+      expect(JSON.parse(seen.alone.body).error).toMatchObject({ code: 'account_disabled', message: `Google has closed the account this could be asked on: ${GOOGLE_WORDS}` });
+      // Alone and resting: nobody is asked, and it still says why, where it said to wait for a quota.
+      expect(seen.aloneWhileItRests.asked).toEqual([]);
+      expect(seen.aloneWhileItRests.status).toBe(403);
+      expect(JSON.parse(seen.aloneWhileItRests.body).error.message).toBe(`Google has closed the account this could be asked on: ${GOOGLE_WORDS}`);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
