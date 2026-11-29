@@ -251,9 +251,10 @@ What each offers is its own rule, read from its upstream's fields: Codex what it
 Claude Code every listed model, a dated snapshot reachable by its undated id; Copilot the chat models
 its picker shows, policy not disabled, that it serves on `/chat/completions`; Kiro its catalogue,
 under the catalogue's spelling; Antigravity the union of its accounts' lists on each of Google's hosts,
-with the hosts that listed each model, without the models the reply marks internal, one it names
-nothing named from its id (Gemini 4 Hydrogen, listed only so, as `gemini-4-hydrogen-sonar`), one id per
-display name, a `-tiered` model at its level ids.
+with the hosts that listed each model, asked as Antigravity's desktop app (Google lists the IDE fewer:
+on 2026-11-30 one Gemini 4 model where the app was listed Hydrogen at four levels), without the models
+the reply marks internal or not in the account's plan (`disabled`), one it names nothing named from its
+id (`gemini-4-hydrogen-sonar`), one id per display name, a `-tiered` model at its level ids.
 
 What an upstream does not state stays, keyed by what it is about — never as a list of which models
 exist, and a fact table names a model only to say something about it: the Claude models that accept
