@@ -17,15 +17,21 @@ export const OAUTH_CONFIG = {
   },
 };
 
-// Google answers a client older than its supported floor with "This version of Antigravity is
-// no longer supported" as the model's reply, with a 200. This follows the stable IDE release
-// (antigravity-ide-auto-updater), not the 2.0.x hub app: the hub's version is refused too.
+// What every request claims to be: Antigravity's desktop app (the Hub), not its IDE. Google's model
+// list depends on it. On 2026-11-30, one account asked five ways: as the IDE (2.8.0, or 2.9.0, its
+// release that day) the list had one Gemini 4 model, the nameless `gemini-4-hydrogen-sonar`; as the
+// Hub it had Hydrogen's four levels and the other Gemini 4 models, with nothing changed but this
+// line. A generate follows the same rule: `gemini-4-hydrogen-low` answered 404 as the IDE and "ok"
+// as the Hub.
 //
-// Kept at the current release before Google moves the floor, which it does with no notice (2.0.1
-// was cut off between two requests). The rest of what the headers claim was read from the 2.8.0
-// build itself, and had not moved since 2.6.0: VS Code 1.107.0, Electron 39.2.3, Chrome
-// 142.0.7444.175. A release that moves one of those moves the line that states it here.
-const ANTIGRAVITY_VERSION = "2.8.0";
+// The version is the Hub's own release (2.33.0 on 2026-11-22, the one 9router read off the app).
+// Google answers a client older than its supported floor with "This version of Antigravity is no
+// longer supported" as the model's reply, with a 200, and moves the floor with no notice: keep this
+// at the current release.
+const ANTIGRAVITY_HUB_VERSION = "2.33.0";
+
+/** The Hub's `User-Agent` on a platform: `antigravity/hub/2.33.0 darwin/arm64`. */
+const hubUserAgent = (platform: string) => `antigravity/hub/${ANTIGRAVITY_HUB_VERSION} ${platform}`;
 
 const PLATFORMS = ["darwin/x64", "darwin/arm64"] as const;
 
@@ -107,7 +113,7 @@ export function generateFingerprint(email?: string): DeviceFingerprint {
   const sqmId = crypto.randomUUID();
 
   return {
-    userAgent: `antigravity/${ANTIGRAVITY_VERSION} ${platform}`,
+    userAgent: hubUserAgent(platform),
     quotaUser: email ? generateStableQuotaUser(email) : generateQuotaUser(),
     deviceId: email ? generateStableQuotaUser(email).replace("device-", "") : generateDeviceId(),
     platform,
@@ -137,7 +143,8 @@ export function getClientHeaders(accessToken: string, fingerprint?: DeviceFinger
   const headers: Record<string, string> = {
     Authorization: `Bearer ${accessToken}`,
     "Content-Type": "application/json",
-    "User-Agent": `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Antigravity/${ANTIGRAVITY_VERSION} Chrome/142.0.7444.175 Electron/39.2.3 Safari/537.36`,
+    // By the platform, not by what the fingerprint was made with: one kept from before claims the IDE.
+    "User-Agent": hubUserAgent(activeFingerprint.platform),
     "X-Goog-Api-Client": activeFingerprint.apiClient,
     "X-Goog-QuotaUser": activeFingerprint.quotaUser,
     "X-Client-Device-Id": activeFingerprint.deviceId,

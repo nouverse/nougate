@@ -27,7 +27,6 @@ async function debugQuota() {
       method: "POST",
       headers: {
         ...getClientHeaders(account.accessToken || ""),
-        "User-Agent": "antigravity", 
       },
       body: JSON.stringify({
         project: account.projectId

@@ -271,6 +271,38 @@ export const ANTIGRAVITY_DAILY_REPLY = {
   ...lists,
 };
 
+const hydrogen = (name: string | undefined, level: number) => ({ ...gemini, ...(name ? { displayName: name } : {}), supportsImages: true, supportsVideo: true, supportsThinking: true, thinkingLevel: level, recommended: true, maxTokens: 1048576, maxOutputTokens: 262144, supportedMimeTypes: GEMINI_FILES });
+const notInPlan = (name: string) => ({ apiProvider: 'API_PROVIDER_GOOGLE_GEMINI', modelProvider: 'MODEL_PROVIDER_GOOGLE', displayName: name, supportsImages: true, supportsThinking: true, thinkingLevel: 2, recommended: true, maxTokens: 1048576, maxOutputTokens: 262144, disabled: true, tagTitle: 'Paid Pro', tagDescription: 'Available on paid Google AI Pro and Ultra plans. Not included with your current plan.' });
+const flash38 = (name: string, level: number) => ({ ...gemini, displayName: name, supportsImages: true, supportsThinking: true, thinkingLevel: level, recommended: true, maxTokens: 1048576, maxOutputTokens: 65536, supportedMimeTypes: GEMINI_FILES });
+
+/**
+ * One account's `fetchAvailableModels` on 2026-11-30 from the daily host, asked as Antigravity's
+ * desktop app (the Hub) is: Gemini 4 Hydrogen at its four levels, each under an id of its own, and
+ * again under two tier ids of the same names; Gemini 3.8 Flash's levels one by one beside its tiered
+ * family; and Gemini 4 Carbon, Argon and Neon marked as not in the account's plan. Asked as the IDE,
+ * the same account was listed `gemini-4-hydrogen-sonar` alone of all Gemini 4.
+ */
+export const ANTIGRAVITY_HUB_REPLY = {
+  models: {
+    ...Object.fromEntries(Object.entries(ANTIGRAVITY_DAILY_REPLY.models)),
+    'gemini-3.8-flash-low': flash38('Gemini 3.8 Flash (Low)', 1),
+    'gemini-3.8-flash-medium': flash38('Gemini 3.8 Flash (Medium)', 2),
+    'gemini-3.8-flash-high': flash38('Gemini 3.8 Flash (High)', 3),
+    'gemini-4-hydrogen-low': hydrogen('Gemini 4 Hydrogen (Low)', 1),
+    'gemini-4-hydrogen-medium': hydrogen('Gemini 4 Hydrogen (Medium)', 2),
+    'gemini-4-hydrogen-high': hydrogen('Gemini 4 Hydrogen (High)', 3),
+    'gemini-4-hydrogen-xhigh': hydrogen('Gemini 4 Hydrogen (XHigh)', 100),
+    'gemini-4-hydrogen-tiered-high': hydrogen('Gemini 4 Hydrogen (High)', 3),
+    'gemini-4-hydrogen-tiered-xhigh': hydrogen('Gemini 4 Hydrogen (XHigh)', 100),
+    'gemini-4-carbon-disabled': notInPlan('Gemini 4 Carbon'),
+    'gemini-4-argon-disabled': notInPlan('Gemini 4 Argon'),
+    'gemini-4-neon-disabled': notInPlan('Gemini 4 Neon'),
+  },
+  defaultAgentModelId: 'gemini-4-hydrogen-high',
+  ...lists,
+  tieredModelIds: { flashLite: ['gemini-3.5-flash-lite'], flash: ['gemini-4-hydrogen-tiered-high', 'gemini-3.8-flash-tiered'], pro: ['gemini-4-hydrogen-tiered-xhigh', 'gemini-3.8-flash-tiered'] },
+};
+
 /** Both accounts' models, as the provider unites them. */
 export function antigravityListed(): AntigravityListedModel[] {
   const byId = new Map<string, AntigravityListedModel>();

@@ -20,10 +20,9 @@ export async function requestAvailableModels(account: AntigravityAccount, host: 
 
   const res = await fetch(`${host}/v1internal:fetchAvailableModels`, {
     method: "POST",
-    headers: {
-      ...getClientHeaders(account.accessToken, account.fingerprint),
-      "User-Agent": "antigravity",
-    },
+    // As every request goes, the client named: under a bare "antigravity" Google lists what the IDE is
+    // given, without the newest models (`upstream/headers.ts`).
+    headers: getClientHeaders(account.accessToken, account.fingerprint),
     body: JSON.stringify({
       project: account.projectId,
     }),
