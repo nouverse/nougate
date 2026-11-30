@@ -5,6 +5,16 @@ interface Props {
   account: Account;
 }
 
+/**
+ * Said in the list, beside its health, while the row is closed: an account no request can use until its owner acts
+ * looked as healthy there as any other, and the reason was one click away.
+ */
+export function OutOfReachBadge({ account }: Props) {
+  if (account.challenge) return <span className="badge badge-warning badge-sm ml-1.5 whitespace-nowrap">waiting for you</span>;
+  if (account.closedWhy) return <span className="badge badge-error badge-sm ml-1.5 whitespace-nowrap">closed</span>;
+  return null;
+}
+
 export function AccountDetail({ account }: Props) {
   const hasCapabilities = account.capabilities && Object.keys(account.capabilities).length > 0;
   const hasCooldowns = account.cooldowns && Object.keys(account.cooldowns).length > 0;

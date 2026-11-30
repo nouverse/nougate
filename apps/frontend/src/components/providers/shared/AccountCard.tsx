@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Account } from '@/lib/types';
 import { HealthBadge } from '@/components/shared/HealthBadge';
-import { AccountDetail } from '@/components/providers/shared/AccountDetail';
+import { AccountDetail, OutOfReachBadge } from '@/components/providers/shared/AccountDetail';
 
 interface Props {
   account: Account;
@@ -39,6 +39,7 @@ export function AccountCard({
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <HealthBadge score={account.healthScore} />
+            <OutOfReachBadge account={account} />
             
             <div className="dropdown dropdown-end">
               <button tabIndex={0} role="button" className="btn btn-ghost btn-xs px-1 text-base-content">

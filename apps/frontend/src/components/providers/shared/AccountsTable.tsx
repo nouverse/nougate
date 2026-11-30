@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Account } from '@/lib/types';
 import { HealthBadge } from '@/components/shared/HealthBadge';
-import { AccountDetail } from '@/components/providers/shared/AccountDetail';
+import { AccountDetail, OutOfReachBadge } from '@/components/providers/shared/AccountDetail';
 
 interface Props {
   accounts: Account[];
@@ -64,6 +64,7 @@ export function AccountsTable({
                   </td>
                   <td>
                     <HealthBadge score={acc.healthScore} />
+                    <OutOfReachBadge account={acc} />
                   </td>
                   <td className="text-base-content/65 font-mono text-xs">
                     {acc.lastUsed > 0 ? new Date(acc.lastUsed).toLocaleTimeString() : 'Never'}
