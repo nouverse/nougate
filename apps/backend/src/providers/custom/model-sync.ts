@@ -22,12 +22,14 @@ interface UpstreamModel {
 
 /**
  * The names upstreams give a model's context window: OpenRouter's `context_length` (and its top provider's), vLLM's
- * `max_model_len`, LM Studio's `max_context_length`, and `context_window` — the first one stated, a whole number of at
- * least 1024. An upstream that states none leaves the window unknown: nothing here guesses one.
+ * `max_model_len`, LM Studio's `max_context_length`, `context_window`, and `limit.context` where the listing is in
+ * OpenCode's shape (`{ limit: { context, output } }`) — the first one stated, a whole number of at least 1024. An
+ * upstream that states none leaves the window unknown: nothing here guesses one.
  */
 export function upstreamWindow(entry: Record<string, unknown>): number | undefined {
   const top = entry.top_provider as Record<string, unknown> | undefined;
-  for (const value of [entry.context_window, entry.context_length, top?.context_length, entry.max_model_len, entry.max_context_length]) {
+  const limit = entry.limit !== null && typeof entry.limit === 'object' && !Array.isArray(entry.limit) ? (entry.limit as Record<string, unknown>) : undefined;
+  for (const value of [entry.context_window, entry.context_length, top?.context_length, entry.max_model_len, entry.max_context_length, limit?.context]) {
     if (typeof value === 'number' && Number.isInteger(value) && value >= 1024) return value;
   }
   return undefined;

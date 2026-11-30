@@ -107,5 +107,10 @@ describe("a custom upstream's listing", () => {
     expect(upstreamWindow({ id: "g", context_length: 1_000.5 })).toBeUndefined();
     expect(upstreamWindow({ id: "h", context_length: 512 })).toBeUndefined();
     expect(upstreamWindow({ id: "i", context_length: "128k" })).toBeUndefined();
+    // OpenCode's shape: an upstream whose models each said a million there was listed with no window at all.
+    expect(upstreamWindow({ id: "j", limit: { context: 1_000_000, output: 384_000 } })).toBe(1_000_000);
+    expect(upstreamWindow({ id: "k", context_window: 200_000, limit: { context: 1_000_000 } })).toBe(200_000);
+    expect(upstreamWindow({ id: "l", limit: 1_000_000 })).toBeUndefined();
+    expect(upstreamWindow({ id: "m", limit: { context: "1M" } })).toBeUndefined();
   });
 });
