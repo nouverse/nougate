@@ -267,7 +267,8 @@ export interface Account {
   capabilities?: Record<string, boolean>;
   cooldowns?: Record<string, number | string>;
   modelScores?: Record<string, number>;
-  challenge?: string;
+  /** Set while its maker wants the account confirmed by its owner: what it said, and the page it gave. */
+  challenge?: { url?: string; reason?: string; message?: string };
   /** Why its maker closed the account, in the maker's words, while it rests for it. */
   closedWhy?: string;
   quota?: any[];

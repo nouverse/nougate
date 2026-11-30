@@ -9,7 +9,7 @@
 
 import type { AntigravityAccount } from '@/providers/antigravity/auth/types';
 
-if (!process.env.ACCOUNTS_FILE || !process.env.NOUGATE_HOME || !process.env.CLOSED_BODY) {
+if (!process.env.ACCOUNTS_FILE || !process.env.NOUGATE_HOME || !process.env.CLOSED_BODY || !process.env.CONFIRM_BODY) {
   throw new Error('run by antigravity-account-closed.test.ts, which names a scratch ACCOUNTS_FILE and NOUGATE_HOME');
 }
 
@@ -22,6 +22,7 @@ const { seedAntigravity } = await import('./upstream-models');
 
 const CLOSED = 'closed@test.invalid';
 const OPEN = 'open@test.invalid';
+const ASKED = 'asked@test.invalid';
 const HOUR = 3_600_000;
 
 function account(email: string, lastUsed: number): AntigravityAccount {
@@ -49,6 +50,7 @@ globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
   const token = new Headers(init?.headers).get('authorization') ?? '';
   const email = token.replace(/^Bearer token-of-/, '');
   asked.push(email);
+  if (email === ASKED) return new Response(process.env.CONFIRM_BODY!, { status: 403 });
   return email === CLOSED ? new Response(process.env.CLOSED_BODY!, { status: 403 }) : Response.json({ ok: true });
 }) as unknown as typeof fetch;
 
@@ -82,5 +84,10 @@ const alone = await request();
 // Alone, and resting: nobody can be asked, and the answer says why all the same.
 const aloneWhileItRests = await request();
 
-console.log(`RESULT ${JSON.stringify({ besideAnother, rests, whileItRests, alone, aloneWhileItRests })}`);
+// An account Google wants confirmed by its owner, alone: asked once, flagged, and the answer says what Google asked.
+hold(account(ASKED, 0));
+const toConfirm = await request();
+const toConfirmAgain = await request();
+
+console.log(`RESULT ${JSON.stringify({ besideAnother, rests, whileItRests, alone, aloneWhileItRests, toConfirm, toConfirmAgain })}`);
 process.exit(0);

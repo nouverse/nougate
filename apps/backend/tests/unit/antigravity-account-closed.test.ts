@@ -20,7 +20,7 @@ import type { AntigravityAccount } from '@/providers/antigravity/auth/types';
 
 const manager = await import('@/providers/antigravity/auth/manager');
 const { parseGoogleError } = await import('@/providers/antigravity/upstream/errors');
-const { summarizeExhaustion } = await import('@/providers/antigravity/upstream/executor');
+const { maskAccount, summarizeExhaustion } = await import('@/providers/antigravity/upstream/executor');
 
 const GOOGLE_WORDS =
   'This service has been disabled in this account for violation of Terms of Service. Please submit an appeal to continue using this product.';
@@ -38,6 +38,16 @@ const CLOSED_BODY = JSON.stringify({
         metadata: { uiMessage: 'true', appeal_url: 'https://forms.example/appeal', appeal_url_link_text: 'Submit Appeal' },
       },
     ],
+  },
+});
+
+const CONFIRM_WORDS = 'Verify your account to continue.';
+const CONFIRM_BODY = JSON.stringify({
+  error: {
+    code: 403,
+    message: CONFIRM_WORDS,
+    status: 'PERMISSION_DENIED',
+    details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'VALIDATION_REQUIRED', metadata: { validation_url: 'https://accounts.example/verify' } }],
   },
 });
 
@@ -105,6 +115,45 @@ describe('what the client is told when closed accounts are all there is', () => 
   test('nothing closed is as before', () => {
     expect(summarizeExhaustion({ ...base, attemptCount: 0, lastStatus: 0 }).status).toBe(429);
   });
+
+  test('accounts Google wants confirmed by their owner are said so, where the answer was a quota to wait for', () => {
+    const asked = 'Verify your account to continue.';
+    const one = summarizeExhaustion({ ...base, attemptCount: 1, waiting: { count: 1, why: asked } });
+    expect(one.status).toBe(403);
+    expect((one.body as { error: { message: string; code: string } }).error).toMatchObject({
+      message: `Google wants the owner of the account this could be asked on to confirm it first: ${asked}`,
+      code: 'account_needs_owner',
+    });
+    // One closed and one waiting are both out of reach: still not a quota.
+    const both = summarizeExhaustion({ ...base, attemptCount: 2, closed: { count: 1, why: GOOGLE_WORDS }, waiting: { count: 1, why: asked } });
+    expect([both.status, JSON.stringify(both.body).includes('all 2 accounts')]).toEqual([403, true]);
+    // Beside an account out of quota it is a quota: that one comes back.
+    expect(summarizeExhaustion({ ...base, attemptCount: 2, lastStatus: 429, waiting: { count: 1, why: asked } }).status).toBe(429);
+  });
+});
+
+describe('the accounts tried, as a client reads them', () => {
+  test('are listed with their addresses masked: whoever holds a key does not learn whose accounts stand behind it', () => {
+    const result = summarizeExhaustion({
+      model: 'antigravity:gemini-3-flash',
+      attemptCount: 2,
+      attemptLogs: [
+        { email: 'first.person@test.invalid', status: 429, reason: 'quota_exhausted' },
+        { email: 'x@test.invalid', status: 429, reason: 'quota_exhausted' },
+      ],
+      unsupportedCount: 0,
+      systemicErrorCount: 0,
+      lastStatus: 429,
+      resetTime: null,
+    });
+    const body = JSON.stringify(result.body);
+    expect(body).not.toContain('first.person');
+    expect((result.body as { error: { attempts: unknown } }).error.attempts).toEqual([
+      { account: 'fi…@test.invalid', status: 429, reason: 'quota_exhausted' },
+      { account: 'x…@test.invalid', status: 429, reason: 'quota_exhausted' },
+    ]);
+    expect(maskAccount('not-an-address')).toBe('an account');
+  });
 });
 
 describe('a pool whose every account rests because Google closed it', () => {
@@ -112,23 +161,35 @@ describe('a pool whose every account rests because Google closed it', () => {
 
   test("is read with Google's words, so a request that can ask nobody says why", () => {
     before = hold(account('a@test.invalid', { closedWhy: GOOGLE_WORDS, cooldowns: resting }), account('b@test.invalid', { closedWhy: GOOGLE_WORDS, cooldowns: resting }));
-    expect(manager.closedPool('sandbox', NOW)).toEqual({ count: 2, why: GOOGLE_WORDS });
+    expect(manager.outOfReach('sandbox', NOW)).toEqual({ closed: { count: 2, why: GOOGLE_WORDS } });
   });
 
   test('is not one while an account is left to ask, a rest has ended, or the rest is another pool\'s', () => {
     before = hold(account('a@test.invalid', { closedWhy: GOOGLE_WORDS, cooldowns: resting }), account('b@test.invalid'));
-    expect(manager.closedPool('sandbox', NOW)).toBeNull();
+    expect(manager.outOfReach('sandbox', NOW)).toBeNull();
     hold(account('a@test.invalid', { closedWhy: GOOGLE_WORDS, cooldowns: resting }));
-    expect(manager.closedPool('sandbox', NOW + HOUR + 1)).toBeNull();
-    expect(manager.closedPool('cli', NOW)).toBeNull();
+    expect(manager.outOfReach('sandbox', NOW + HOUR + 1)).toBeNull();
+    expect(manager.outOfReach('cli', NOW)).toBeNull();
     // An account resting for its quota was closed by nobody.
     hold(account('a@test.invalid', { cooldowns: resting }));
-    expect(manager.closedPool('sandbox', NOW)).toBeNull();
+    expect(manager.outOfReach('sandbox', NOW)).toBeNull();
   });
 
   test('is not one with no account held: an empty pool is told as before', () => {
     before = hold();
-    expect(manager.closedPool('sandbox', NOW)).toBeNull();
+    expect(manager.outOfReach('sandbox', NOW)).toBeNull();
+  });
+
+  test("an account flagged for its owner to confirm counts too, with what Google said of it", () => {
+    const flagged = { type: 'CAPTCHA', url: 'https://accounts.example/verify', detectedAt: NOW, reason: 'validation_required', message: 'Verify your account to continue.' };
+    before = hold(account('a@test.invalid', { challenge: flagged }), account('b@test.invalid', { closedWhy: GOOGLE_WORDS, cooldowns: resting }));
+    expect(manager.outOfReach('sandbox', NOW)).toEqual({ closed: { count: 1, why: GOOGLE_WORDS }, waiting: { count: 1, why: 'Verify your account to continue.' } });
+    // With an account left to ask, nobody is told anything of the flagged one.
+    hold(account('a@test.invalid', { challenge: flagged }), account('b@test.invalid'));
+    expect(manager.outOfReach('sandbox', NOW)).toBeNull();
+    // Flagged with no words of Google's: said plainly, by its reason or as a confirmation asked.
+    expect(manager.challengeWords({ reason: 'subscription_required' })).toBe('subscription_required');
+    expect(manager.challengeWords(undefined)).toBe('Google asks for this account to be confirmed.');
   });
 });
 
@@ -138,7 +199,7 @@ describe('the request loop, on a stand-in for Google', () => {
     try {
       const child = Bun.spawn(['bun', 'run', join(import.meta.dir, 'fixtures', 'closed-account-run.ts')], {
         cwd: join(import.meta.dir, '..', '..'),
-        env: { ...process.env, NOUGATE_HOME: scratch, ACCOUNTS_FILE: join(scratch, 'accounts.json'), CLOSED_BODY },
+        env: { ...process.env, NOUGATE_HOME: scratch, ACCOUNTS_FILE: join(scratch, 'accounts.json'), CLOSED_BODY, CONFIRM_BODY },
         stdout: 'pipe',
         stderr: 'pipe',
       });
@@ -166,6 +227,14 @@ describe('the request loop, on a stand-in for Google', () => {
       expect(seen.aloneWhileItRests.asked).toEqual([]);
       expect(seen.aloneWhileItRests.status).toBe(403);
       expect(JSON.parse(seen.aloneWhileItRests.body).error.message).toBe(`Google has closed the account this could be asked on: ${GOOGLE_WORDS}`);
+      // An account Google wants confirmed: asked once and flagged, and both then and after the answer is what Google
+      // asked, with no address in it, where it said the quota was spent.
+      const confirm = `Google wants the owner of the account this could be asked on to confirm it first: ${CONFIRM_WORDS}`;
+      expect(seen.toConfirm.asked).toEqual(['asked@test.invalid']);
+      expect([seen.toConfirm.status, JSON.parse(seen.toConfirm.body).error.message]).toEqual([403, confirm]);
+      expect(JSON.parse(seen.toConfirm.body).error.attempts).toEqual([{ account: 'as…@test.invalid', status: 403, reason: 'validation_required' }]);
+      expect(seen.toConfirmAgain.asked).toEqual([]);
+      expect([seen.toConfirmAgain.status, JSON.parse(seen.toConfirmAgain.body).error.message]).toEqual([403, confirm]);
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }

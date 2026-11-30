@@ -240,15 +240,34 @@ export function restClosedAccount(email: string, pool: "cli" | "sandbox", why: s
   markCooldown(email, pool, ACCOUNT_WIDE, CLOSED_REST, 'auth');
 }
 
+/** Accounts no request can use until their owner does something, and Google's words for it. */
+export interface OutOfReach {
+  /** Closed by Google, resting. */
+  closed?: { count: number; why: string };
+  /** Flagged for their owner to confirm with Google (a validation, a licence), until reset. */
+  waiting?: { count: number; why: string };
+}
+
 /**
- * Google's words, when every account that could be asked rests because Google closed it: what a client is told in
- * place of a quota window that would bring nothing back. Null while any account is left to ask, or none is held.
+ * Why nobody can be asked, when every account held is out of reach until its owner acts: closed by Google and resting
+ * for it, or flagged for its owner to confirm. What a client is told in place of a quota window that would bring
+ * nothing back. Null while any account is left to ask, or none is held.
  */
-export function closedPool(pool: "cli" | "sandbox", now: number = Date.now()): { count: number; why: string } | null {
-  const held = accounts.filter(a => a.refreshToken && !a.challenge);
+export function outOfReach(pool: "cli" | "sandbox", now: number = Date.now()): OutOfReach | null {
+  const held = accounts.filter(a => a.refreshToken);
   if (held.length === 0) return null;
-  const closed = held.filter(a => a.closedWhy && (a.cooldowns?.[`${pool}|${ACCOUNT_WIDE}`] ?? 0) > now);
-  return closed.length === held.length ? { count: closed.length, why: closed[0].closedWhy! } : null;
+  const waiting = held.filter(a => a.challenge);
+  const closed = held.filter(a => !a.challenge && a.closedWhy && (a.cooldowns?.[`${pool}|${ACCOUNT_WIDE}`] ?? 0) > now);
+  if (waiting.length + closed.length < held.length) return null;
+  return {
+    ...(closed.length > 0 ? { closed: { count: closed.length, why: closed[0].closedWhy! } } : {}),
+    ...(waiting.length > 0 ? { waiting: { count: waiting.length, why: challengeWords(waiting[0].challenge) } } : {}),
+  };
+}
+
+/** What Google said when it flagged an account, or that it asked, where it said nothing more. */
+export function challengeWords(challenge: { message?: string; reason?: string } | undefined): string {
+  return challenge?.message?.trim() || challenge?.reason?.trim() || "Google asks for this account to be confirmed.";
 }
 
 export function clearCooldown(email: string, pool: string, scope: string) {

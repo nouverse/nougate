@@ -12,7 +12,8 @@ import {
   cooldownScope,
   markCooldown,
   restClosedAccount,
-  closedPool,
+  outOfReach,
+  challengeWords,
   updateAccountUsage,
 } from "@/providers/antigravity/auth/manager";
 import type { AntigravityAccount } from "@/providers/antigravity/auth/types";
@@ -94,6 +95,18 @@ export interface ExhaustionInput {
    * all, the whole pool resting for it.
    */
   closed?: { count: number; why: string };
+  /** Accounts Google flagged for their owner to confirm, the same way. */
+  waiting?: { count: number; why: string };
+}
+
+/**
+ * An account as a client is shown it: enough for whoever runs the gateway to tell which one, not its address. The
+ * accounts tried were listed by their addresses in the error a client reads, so anyone holding a key learned whose
+ * accounts stand behind it.
+ */
+export function maskAccount(email: string): string {
+  const at = email.indexOf("@");
+  return at > 0 ? `${email.slice(0, Math.min(2, at))}…@${email.slice(at + 1)}` : "an account";
 }
 
 /**
@@ -105,19 +118,24 @@ export interface ExhaustionInput {
  * upstream failure in our own metrics as our quota running out.
  */
 export function summarizeExhaustion(input: ExhaustionInput): { status: number; body: unknown } {
-  const { attemptLogs } = input;
+  const attemptLogs = input.attemptLogs.map(({ email, status, reason }) => ({ account: maskAccount(email), status, reason }));
 
-  // Every account that answered is one Google has closed, or none could be asked because all of them are. No window
-  // brings one back, and a quota answer had the client wait for it: Google's own words say what its owner has to do.
-  if (input.closed && input.closed.count >= input.attemptCount) {
-    const which = input.closed.count === 1 ? "the account" : `all ${input.closed.count} accounts`;
+  // Every account that answered is out of reach until its owner acts (closed by Google, or flagged for its owner to
+  // confirm), or none could be asked because all of them are. No window brings one back, and a quota answer had the
+  // client wait for it: Google's own words say what the owner has to do.
+  const closed = input.closed?.count ?? 0;
+  const waiting = input.waiting?.count ?? 0;
+  if (closed + waiting > 0 && closed + waiting >= input.attemptCount) {
+    const which = closed + waiting === 1 ? "the account" : `all ${closed + waiting} accounts`;
     return {
       status: 403,
       body: {
         error: {
-          message: `Google has closed ${which} this could be asked on: ${input.closed.why}`,
+          message: waiting > 0
+            ? `Google wants the owner of ${which} this could be asked on to confirm it first: ${input.waiting!.why}`
+            : `Google has closed ${which} this could be asked on: ${input.closed!.why}`,
           type: "access_denied",
-          code: "account_disabled",
+          code: waiting > 0 ? "account_needs_owner" : "account_disabled",
           attempts: attemptLogs,
         },
       },
@@ -320,6 +338,8 @@ export class AntigravityExecutor {
     let unsupportedCount = 0;
     let closedCount = 0;
     let closedWhy = "";
+    let waitingCount = 0;
+    let waitingWhy = "";
     const triedEmails: string[] = [];
     const attemptLogs: Array<{ email: string; status: number; reason: string }> = [];
 
@@ -461,6 +481,8 @@ export class AntigravityExecutor {
                 reason: parsedError.reason,
                 message: parsedError.message,
               });
+              waitingCount++;
+              waitingWhy = challengeWords({ message: parsedError.message, reason: parsedError.reason });
               continue;
             }
 
@@ -669,7 +691,9 @@ export class AntigravityExecutor {
       systemicErrorCount,
       lastStatus,
       resetTime: getEarliestReset(useCliPool ? "cli" : "sandbox"),
-      closed: closedCount > 0 ? { count: closedCount, why: closedWhy || "Google has disabled this account." } : attemptLogs.length === 0 ? closedPool(pool) ?? undefined : undefined,
+      ...(attemptLogs.length === 0 ? outOfReach(pool) ?? {} : {}),
+      ...(closedCount > 0 ? { closed: { count: closedCount, why: closedWhy || "Google has disabled this account." } } : {}),
+      ...(waitingCount > 0 ? { waiting: { count: waitingCount, why: waitingWhy } } : {}),
     });
 
     return {

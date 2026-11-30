@@ -26,7 +26,7 @@
 
 ### Account Management
 - **Hybrid Intelligent Routing**: Sticky by default (preserves prompt cache), auto-failover on rate limit/error.
-- **Health Scoring & Cooldowns**: Health moves on a 0–100 scale shared by every provider; a spent quota cools the model, not the whole account. A 4xx caused by the *request* costs an account nothing, because every credential would refuse it identically. An Antigravity account Google has closed (its 403 for an account disabled under its terms) rests for an hour while the next account is asked, and says why on its card in Google's words; it is asked again when the rest ends, and a pool with nothing but closed accounts answers with those words, not with a quota to wait for.
+- **Health Scoring & Cooldowns**: Health moves on a 0–100 scale shared by every provider; a spent quota cools the model, not the whole account. A 4xx caused by the *request* costs an account nothing, because every credential would refuse it identically. An Antigravity account Google has closed (its 403 for an account disabled under its terms) rests for an hour while the next account is asked, and says why on its card in Google's words; it is asked again when the rest ends, and a pool with nothing but closed accounts answers with those words, not with a quota to wait for. An account Google wants confirmed by its owner (a validation, a licence) is told the same way, on its card with the page Google gave and to a client when no other account is left. The accounts tried are listed to a client with their addresses masked.
 - **Device Fingerprinting**: Standard client headers + CLI pool variant per account.
 
 ### Token Optimization

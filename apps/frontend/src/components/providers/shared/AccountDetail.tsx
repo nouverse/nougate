@@ -13,6 +13,20 @@ export function AccountDetail({ account }: Props) {
 
   return (
     <div className="p-4 bg-base-300/40 rounded-lg space-y-4 text-xs">
+      {account.challenge && (
+        <div role="alert" className="alert alert-warning text-xs py-2">
+          <span>
+            <span className="font-semibold">Waiting for you.</span> Its provider wants this account confirmed before it
+            answers again{account.challenge.message || account.challenge.reason ? `: ${account.challenge.message || account.challenge.reason}` : '.'}{' '}
+            {account.challenge.url && (
+              <a className="link" href={account.challenge.url} target="_blank" rel="noreferrer noopener">
+                Open the page it gave
+              </a>
+            )}{' '}
+            Then press Reset on this account. Requests go to your other accounts meanwhile.
+          </span>
+        </div>
+      )}
       {account.closedWhy && (
         <div role="alert" className="alert alert-error text-xs py-2">
           <span>
