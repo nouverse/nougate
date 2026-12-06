@@ -162,6 +162,12 @@ export interface AccountCopy {
   /** `oauth-redirect`, `oauth-token`: the field the person pastes into, and what goes in it. */
   pasteLabel?: string;
   pastePlaceholder?: string;
+  /**
+   * What a person should know before they sign this account in here, where the provider keeps its
+   * subscription for its own apps: said above the list of accounts and in the sign-in dialog, here
+   * and in a host's setup. Absent for a provider with no such rule, which is shown with nothing.
+   */
+  caution?: string;
 }
 
 /**

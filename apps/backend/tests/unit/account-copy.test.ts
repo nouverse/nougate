@@ -70,6 +70,20 @@ describe('what a sign-in screen says, per provider', () => {
     }
   });
 
+  test('the three whose maker keeps the subscription for its own apps say so, and name the coding app to use; no other does', () => {
+    // The owner's rule: a warning on these three and on nothing else. A provider added later is
+    // shown with no warning until somebody decides it needs one.
+    const cautioned = Object.fromEntries(signIns.filter((p) => p.accountCopy!.caution).map((p) => [p.id, p.accountCopy!.caution!]));
+    expect(Object.keys(cautioned).sort()).toEqual(['antigravity', 'claudecode', 'codex']);
+    expect(cautioned.claudecode).toContain('Anthropic does not allow a Claude subscription in third-party apps');
+    expect(cautioned.claudecode).toContain('Claude Code, its own coding app, is the proper way to use it.');
+    expect(cautioned.codex).toContain('OpenAI does not allow a ChatGPT subscription in third-party apps');
+    expect(cautioned.codex).toContain('Codex, its own coding app, is the proper way to use it.');
+    expect(cautioned.antigravity).toContain('Google does not allow an Antigravity account in third-party apps');
+    expect(cautioned.antigravity).toContain('Antigravity, its own coding app, is the proper way to use it.');
+    for (const text of Object.values(cautioned)) expect(text).toContain('an account used through this gateway may be limited or closed');
+  });
+
   test("no provider borrows another one's words", () => {
     // The bug this replaces: a Claude sign-in titled "Add Google Account".
     const labels = signIns.map((provider) => provider.accountCopy!.label);

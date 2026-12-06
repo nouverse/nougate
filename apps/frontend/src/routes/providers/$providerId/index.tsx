@@ -8,6 +8,7 @@ import { ModelRegistryTable } from '@/components/providers/shared/ModelRegistryT
 import { OAuthAccountsTab } from '@/components/providers/shared/OAuthAccountsTab';
 import { DeviceCodeAccountsTab } from '@/components/providers/device-code/DeviceCodeAccountsTab';
 import { ApiKeyAccountsTab } from '@/components/providers/shared/ApiKeyAccountsTab';
+import { AccountCaution } from '@/components/providers/shared/AccountCaution';
 import { ProviderOverviewTab } from '@/components/providers/shared/ProviderOverviewTab';
 import { JsonEditor } from '@/components/shared/JsonEditor';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -142,6 +143,9 @@ function ProviderPage() {
         )}
 
         {activeTab === 'quota' && <QuotaGrid quotas={detail.quotas ?? []} />}
+
+        {/* Said before the button that adds an account, whichever form the provider has. */}
+        {activeTab === 'accounts' && <AccountCaution text={detail.accountCopy?.caution} className="mb-4" />}
 
         {/* Which form to show is the provider's declaration, not a guess from its
             id — the old `id === 'copilot' ? … : Antigravity` fallback handed every

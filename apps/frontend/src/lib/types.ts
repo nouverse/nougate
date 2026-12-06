@@ -291,6 +291,8 @@ export interface AccountCopy {
   consent?: string;
   pasteLabel?: string;
   pastePlaceholder?: string;
+  /** What to know before signing this account in here; absent for most providers. */
+  caution?: string;
 }
 
 /**

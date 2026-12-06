@@ -109,6 +109,8 @@ export class ClaudeCodeProvider implements IProvider {
       'Approve in the new tab. Anthropic redirects to a localhost address, so on a local gateway it lands back here and the account is added for you. On a deployed one that address is your own machine, not the server, and the tab will fail to load — that is expected. Copy its full URL and paste it below.',
     pasteLabel: 'Paste Redirect URL',
     pastePlaceholder: 'Paste the entire redirected URL, or just the code, here...',
+    caution:
+      'Anthropic does not allow a Claude subscription in third-party apps, and an account used through this gateway may be limited or closed. Claude Code, its own coding app, is the proper way to use it.',
   };
 
   /** The in-flight authorization, if the operator has started one. See `addAccount`. */

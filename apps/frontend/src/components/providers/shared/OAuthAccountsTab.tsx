@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { ConfirmModal } from '@/components/shared/ConfirmModal';
 import { AccountsTable } from './AccountsTable';
 import { AccountCard } from './AccountCard';
+import { AccountCaution } from './AccountCaution';
 import { Plus, Shield } from 'lucide-react';
 
 /**
@@ -263,6 +264,11 @@ export function OAuthAccountsTab({ providerId, accountCopy, accounts, refreshQue
           <p className="text-xs text-base-content/50 mt-1 font-sans">
             {copy.intro}
           </p>
+          {accountCopy?.caution && (
+            <div className="mt-3">
+              <AccountCaution text={accountCopy.caution} />
+            </div>
+          )}
 
           <div className="mt-5 space-y-4 font-sans">
             <div className="flex gap-3 items-start">

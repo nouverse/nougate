@@ -85,6 +85,8 @@ export class CodexProvider implements IProvider {
       'OpenAI redirects to `http://localhost:1455/auth/callback`, a port this gateway does not listen on — so the tab will fail to load, which is expected. Copy its full URL and paste it below.',
     pasteLabel: 'Paste Redirect URL',
     pastePlaceholder: 'Paste the entire redirected localhost:1455 URL here...',
+    caution:
+      'OpenAI does not allow a ChatGPT subscription in third-party apps, and an account used through this gateway may be limited or closed. Codex, its own coding app, is the proper way to use it.',
   };
 
   private pending: { url: string; state: string; codeVerifier: string; redirectUri: string } | null =

@@ -118,6 +118,8 @@ none of the five has a model list Nougate reads yet.
 **Signing in a subscription here is at your own risk.** A plan signed in outside its own tool
 may break its maker's terms, and the maker may close the account. A private protocol can change
 any day and stop the provider until it is followed. Each account is its owner's to risk.
+Claude, ChatGPT and Antigravity are kept by their makers for their own apps: each says so above its
+accounts and in its sign-in dialog, and names its coding app as the proper way to use it.
 
 **A provider's models are the ones its upstream lists.** No model id is written into Nougate: each
 provider asks its upstream which models it offers — every account, at start, after an account is

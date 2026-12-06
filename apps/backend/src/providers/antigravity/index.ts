@@ -358,6 +358,8 @@ export class AntigravityProvider implements IProvider {
       'Log in to your Google Account. Once finished, your browser will attempt to load a failed local URL (e.g. `http://localhost:3000/oauth-callback?code=...`).',
     pasteLabel: 'Paste Redirect URL',
     pastePlaceholder: 'Paste the entire redirected localhost URL here...',
+    caution:
+      'Google does not allow an Antigravity account in third-party apps, and an account used through this gateway may be limited or closed. Antigravity, its own coding app, is the proper way to use it.',
   };
 
   /**
