@@ -59,7 +59,7 @@ describe('adding credentials', () => {
 
   test('an empty credential is refused rather than stored', async () => {
     const m = await freshManager();
-    expect(m.addAccount('   ')).rejects.toThrow('a credential is required');
+    await expect(m.addAccount('   ')).rejects.toThrow('a credential is required');
   });
 });
 

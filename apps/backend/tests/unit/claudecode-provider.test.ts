@@ -70,7 +70,7 @@ describe('what the dashboard is told to render', () => {
   test('finishing a sign-in that was never started is refused, not crashed', async () => {
     // The shape a stale browser tab produces after a gateway restart.
     const provider = new ClaudeCodeProvider();
-    expect(provider.addAccount({ code: 'abc' })).rejects.toThrow('no authorization is in progress');
+    await expect(provider.addAccount({ code: 'abc' })).rejects.toThrow('no authorization is in progress');
   });
 
   test('the id and prefix operators type are stable', () => {
