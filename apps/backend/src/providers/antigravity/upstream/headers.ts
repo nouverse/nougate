@@ -24,13 +24,13 @@ export const OAUTH_CONFIG = {
 // line. A generate follows the same rule: `gemini-4-hydrogen-low` answered 404 as the IDE and "ok"
 // as the Hub.
 //
-// The version is the Hub's own release (2.33.0 on 2026-11-22, the one 9router read off the app).
+// The version is the Hub's own release (2.42.0, its changelog's latest on 2026-12-17).
 // Google answers a client older than its supported floor with "This version of Antigravity is no
 // longer supported" as the model's reply, with a 200, and moves the floor with no notice: keep this
 // at the current release.
-const ANTIGRAVITY_HUB_VERSION = "2.33.0";
+const ANTIGRAVITY_HUB_VERSION = "2.42.0";
 
-/** The Hub's `User-Agent` on a platform: `antigravity/hub/2.33.0 darwin/arm64`. */
+/** The Hub's `User-Agent` on a platform: `antigravity/hub/2.42.0 darwin/arm64`. */
 const hubUserAgent = (platform: string) => `antigravity/hub/${ANTIGRAVITY_HUB_VERSION} ${platform}`;
 
 const PLATFORMS = ["darwin/x64", "darwin/arm64"] as const;
