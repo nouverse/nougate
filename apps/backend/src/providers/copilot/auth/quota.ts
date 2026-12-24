@@ -1,4 +1,5 @@
 import type { IProviderQuota } from '@/core/interfaces';
+import { COPILOT_USER_AGENT } from '../upstream/headers';
 import type { CopilotAccount } from './types';
 
 /**
@@ -213,7 +214,7 @@ async function fetchAccountQuotas(account: CopilotAccount): Promise<IProviderQuo
   const response = await fetch(QUOTA_URL, {
     headers: {
       Authorization: `Bearer ${account.personalToken}`,
-      'User-Agent': 'GithubCopilot/1.250.0',
+      'User-Agent': COPILOT_USER_AGENT,
       Accept: 'application/json',
     },
   });

@@ -1,3 +1,4 @@
+import { COPILOT_USER_AGENT } from '../upstream/headers';
 import { type CopilotAccount } from './types';
 
 export interface GitHubUserProfile {
@@ -41,7 +42,7 @@ export async function exchangeSessionToken(personalToken: string): Promise<{ tok
       response = await fetch('https://api.github.com/copilot_internal/v2/token', {
         headers: {
           'Authorization': `Bearer ${personalToken}`,
-          'User-Agent': 'GithubCopilot/1.250.0',
+          'User-Agent': COPILOT_USER_AGENT,
         },
       });
     } catch (e: any) {
@@ -78,7 +79,7 @@ export async function getGitHubProfile(personalToken: string): Promise<GitHubUse
   const response = await fetch('https://api.github.com/user', {
     headers: {
       'Authorization': `Bearer ${personalToken}`,
-      'User-Agent': 'GithubCopilot/1.250.0',
+      'User-Agent': COPILOT_USER_AGENT,
       'Accept': 'application/vnd.github+json',
     },
   });
