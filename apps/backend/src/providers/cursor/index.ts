@@ -23,8 +23,9 @@ import { AGENT_RUN_PATH, askCursor } from './agent';
 const WEBSITE = 'https://cursor.com';
 const API = 'https://api2.cursor.sh';
 export const AGENT_ENDPOINT = 'https://agent.api5.cursor.sh';
-const CLIENT_VERSION = '3.12.17';
-const CLIENT_COMMIT = '0fb762053c34788bb7760d5673f8a6d4c8589d50';
+/** Cursor's current stable release and its commit, as its download API gives the two together. */
+const CLIENT_VERSION = '3.36.4';
+const CLIENT_COMMIT = '5bc9968f8fd296fb222e9752a5194c9ae05aa76c';
 
 /** As long as the CLI waits for an approval: 150 polls, the first after a second, each a fifth longer, up to ten. */
 const SIGN_IN_SECONDS = Math.round(Array.from({ length: 150 }, (_, attempt) => Math.min(1000 * 1.2 ** attempt, 10_000)).reduce((sum, wait) => sum + wait, 0) / 1000);

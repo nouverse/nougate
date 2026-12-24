@@ -18,7 +18,7 @@ waits on. What a release takes in is decided in that release's plan.
   Cursor came with Nouride 0.8.49: signed in as its CLI signs in (read from `agent` 2026.11.22-e9042b2 in a Linux
   container, no account), called as 9router calls it. Taken on 9router's word, untried: `agent.v1.AgentService/Run` at
   agent.api5.cursor.sh, the run request's fields, the answers to the server's questions, the IDE's headers (client
-  type `ide`, version 3.12.17, a machine id derived from the token), and the model list. Read from Connect's own
+  type `ide`, version 3.36.4, a machine id derived from the token), and the model list. Read from Connect's own
   protocol, not 9router: a refusal in the stream's end message, read as Connect's HTTP status for its code; what words
   Cursor puts there for an expired token or a spent plan is not known. Left out, as 9router has them apart: the live
   model list (`agent.v1.AgentService/GetUsableModels`, and with it "default"), the plan's use
