@@ -8,7 +8,8 @@
  * only for the models that take one; and only the fields the proxy accepts are sent.
  */
 
-export const GROK_CLI_VERSION = '1.0.44';
+/** Grok Build's current release. Its build names every header sent here, as 1.0.44's does. */
+export const GROK_CLI_VERSION = '1.0.116';
 export const GROK_CLI_BASE_URL = 'https://cli-chat-proxy.grok.com/v1';
 const CLIENT_IDENTIFIER = 'grok-shell';
 export const GROK_CLI_USER_AGENT = `grok-shell/${GROK_CLI_VERSION} (linux; x86_64)`;

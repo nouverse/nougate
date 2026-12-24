@@ -115,7 +115,7 @@ describe('a request', () => {
     expect(sent.headers).toMatchObject({
       authorization: 'Bearer at-1',
       'x-grok-client-identifier': 'grok-shell',
-      'x-grok-client-version': '1.0.44',
+      'x-grok-client-version': '1.0.116',
       'x-grok-model-override': 'grok-build',
       'x-grok-session-id': 'session-1',
       'x-grok-agent-id': 'agent-1',
