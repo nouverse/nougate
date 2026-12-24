@@ -7,7 +7,7 @@
  */
 
 /** The version string used in billing headers and the User-Agent client header. */
-export const CLAUDE_CLI_VERSION = '2.1.355';
+export const CLAUDE_CLI_VERSION = '2.1.358';
 
 /** The entrypoint tag embedded in the billing header. */
 export const CC_ENTRYPOINT = 'sdk-cli';

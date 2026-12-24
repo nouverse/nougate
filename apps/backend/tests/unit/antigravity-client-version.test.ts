@@ -27,14 +27,14 @@ afterEach(() => {
 describe('what an Antigravity request claims to be', () => {
   test("is the Hub at its current release, on the fingerprint's own platform", () => {
     const fingerprint = generateFingerprint('a@example.com');
-    expect(getClientHeaders('token', fingerprint)['User-Agent']).toBe(`antigravity/hub/2.42.0 ${fingerprint.platform}`);
+    expect(getClientHeaders('token', fingerprint)['User-Agent']).toBe(`antigravity/hub/2.43.1 ${fingerprint.platform}`);
     expect(['darwin/x64', 'darwin/arm64']).toContain(fingerprint.platform);
-    expect(fingerprint.userAgent).toBe(`antigravity/hub/2.42.0 ${fingerprint.platform}`);
+    expect(fingerprint.userAgent).toBe(`antigravity/hub/2.43.1 ${fingerprint.platform}`);
   });
 
   test('also for an account whose fingerprint was made when requests claimed the IDE', () => {
     const kept = { ...generateFingerprint('a@example.com'), platform: 'darwin/arm64', userAgent: 'antigravity/2.8.0 darwin/arm64' };
-    expect(getClientHeaders('token', kept)['User-Agent']).toBe('antigravity/hub/2.42.0 darwin/arm64');
+    expect(getClientHeaders('token', kept)['User-Agent']).toBe('antigravity/hub/2.43.1 darwin/arm64');
   });
 
   test('and the model list is asked for under it, never under a bare "antigravity"', async () => {
@@ -45,7 +45,7 @@ describe('what an Antigravity request claims to be', () => {
     }) as typeof fetch;
     const account = { email: 'a@example.com', projectId: 'p', accessToken: 't', refreshToken: 'r', fingerprint: generateFingerprint('a@example.com') } as unknown as AntigravityAccount;
     await requestAvailableModels(account, 'https://daily-cloudcode-pa.googleapis.com');
-    expect(sent.map((headers) => headers['User-Agent'])).toEqual([`antigravity/hub/2.42.0 ${account.fingerprint!.platform}`]);
+    expect(sent.map((headers) => headers['User-Agent'])).toEqual([`antigravity/hub/2.43.1 ${account.fingerprint!.platform}`]);
   });
 });
 
